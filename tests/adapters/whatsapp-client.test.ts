@@ -8,6 +8,10 @@ import {
 } from '../../src/adapters/whatsapp/baileys-client.js'
 
 import type { IncomingMessage } from '../../src/application/models.js'
+import {
+  BOT_REPLY_PREFIX,
+  WhatsAppMode,
+} from '../../src/adapters/whatsapp/whatsapp-settings.js'
 
 const mocks = vi.hoisted(() => {
   const handlers = new Map<string, (payload: unknown) => void>()
@@ -20,6 +24,10 @@ const mocks = vi.hoisted(() => {
   const save = vi.fn(async () => {})
 
   const socket = {
+    user: {
+      id: '5511999999999:1@s.whatsapp.net',
+      lid: '777:1@lid',
+    },
     ev: {
       on: vi.fn((name: string, handler: (payload: unknown) => void) =>
         handlers.set(name, handler)),
@@ -72,7 +80,8 @@ describe('ciclo de conexão WhatsApp', () => {
     mocks.handlers.clear()
     client = new BaileysClient({
       authDirectory: 'test-auth',
-      authorizedPhone: '5511999999999',
+      authorizedPhones: ['5511999999999'],
+      mode: WhatsAppMode.Private,
       receive,
       report,
     })
@@ -171,5 +180,124 @@ describe('ciclo de conexão WhatsApp', () => {
     expect(chunks.join('')).toBe(text)
     expect(chunks.every((chunk) => chunk.length <= 3500)).toBe(true)
     expect(chunks.some((chunk) => /[\uD800-\uDBFF]$/.test(chunk))).toBe(false)
+  })
+
+  it('aceita comandos próprios ao vivo, ignora histórico e não processa suas respostas', async () => {
+    client = new BaileysClient({
+      authDirectory: 'test-auth',
+      authorizedPhones: ['5511999999999'],
+      mode: WhatsAppMode.Self,
+      receive,
+      report,
+    })
+    await client.start()
+
+    const incoming = {
+      key: {
+        id: 'self',
+        remoteJid: '5511999999999@s.whatsapp.net',
+        fromMe: true,
+      },
+      message: { conversation: 'Quais vagas?' },
+    }
+
+    emit('messages.upsert', {
+      type: 'append',
+      messages: [incoming],
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(receive).not.toHaveBeenCalled()
+    emit('messages.upsert', {
+      type: 'notify',
+      messages: [incoming],
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(receive).toHaveBeenCalledTimes(1)
+    await client.send(
+      incoming.key.remoteJid,
+      'Uma resposta\n' + '😀'.repeat(4000),
+    )
+
+    const chunks = mocks.socket.sendMessage.mock.calls as unknown as [
+      string,
+      { text: string },
+    ][]
+
+    expect(chunks.length).toBeGreaterThan(1)
+
+    for (const [destination, content] of chunks) {
+      expect(destination).toBe(incoming.key.remoteJid)
+      expect(content.text.startsWith(BOT_REPLY_PREFIX)).toBe(true)
+      expect(content.text.length).toBeLessThanOrEqual(3500)
+      emit('messages.upsert', {
+        type: 'notify',
+        messages: [
+          {
+            ...incoming,
+            key: {
+              ...incoming.key,
+              id: 'echo',
+            },
+            message: { conversation: content.text },
+          },
+        ],
+      })
+    }
+
+    await client.pause()
+    expect(receive).toHaveBeenCalledTimes(1)
+  })
+
+  it('filtra grupos no socket e orienta o uso do prefixo nas confirmações', async () => {
+    client = new BaileysClient({
+      authDirectory: 'test-auth',
+      authorizedPhones: ['5511999999999'],
+      mode: WhatsAppMode.Group,
+      groupJid: '123@g.us',
+      receive,
+      report,
+    })
+    await client.start()
+
+    const calls = mocks.makeSocket.mock.calls as unknown as [
+      {
+        shouldIgnoreJid(jid: string): boolean
+        emitOwnEvents: boolean
+      },
+    ][]
+
+    const configuration = calls[0]![0]
+
+    expect(configuration.emitOwnEvents).toBe(false)
+    expect(configuration.shouldIgnoreJid('123@g.us')).toBe(false)
+    expect(configuration.shouldIgnoreJid('456@g.us')).toBe(true)
+    expect(configuration.shouldIgnoreJid('5511999999999@s.whatsapp.net')).toBe(
+      true,
+    )
+    emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        {
+          key: {
+            id: 'group',
+            remoteJid: '123@g.us',
+            fromMe: true,
+            participant: '777@lid',
+          },
+          message: { conversation: '!tracker confirmar ABCDEF' },
+        },
+      ],
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(receive).toHaveBeenCalledWith(
+      expect.objectContaining({
+        replyTo: '123@g.us',
+        text: 'confirmar ABCDEF',
+      }),
+    )
+    await client.send('123@g.us', 'Para gravar, responda confirmar ABCDEF.')
+    expect(mocks.socket.sendMessage).toHaveBeenCalledWith('123@g.us', {
+      text: expect.stringContaining('use !tracker'),
+    })
   })
 })

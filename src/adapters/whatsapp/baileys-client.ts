@@ -2,8 +2,8 @@ import makeWASocket, {
   DisconnectReason,
   useMultiFileAuthState,
   type ConnectionState,
-  type WASocket,
   type WAMessage,
+  type WASocket,
 } from 'baileys'
 
 import pino from 'pino'
@@ -16,9 +16,14 @@ import type { MessageSender } from '../../application/ports.js'
 
 import { authorizeIncoming } from './authorize-incoming.js'
 
-interface Options {
+import {
+  BOT_REPLY_PREFIX,
+  WhatsAppMode,
+  type WhatsAppSettings,
+} from './whatsapp-settings.js'
+
+interface Options extends WhatsAppSettings {
   authDirectory: string
-  authorizedPhone: string
   receive(message: IncomingMessage): Promise<void>
   report(event: string): void
 }
@@ -61,7 +66,11 @@ class BaileysClient implements MessageSender {
       logger: pino({ level: 'silent' }),
       markOnlineOnConnect: false,
       syncFullHistory: false,
-      shouldIgnoreJid: (jid) => !/@(s\.whatsapp\.net|lid)$/.test(jid),
+      emitOwnEvents: false,
+      shouldIgnoreJid: (jid) =>
+        this.options.mode === WhatsAppMode.Group
+          ? jid !== this.options.groupJid
+          : !/@(s\.whatsapp\.net|lid)$/.test(jid),
     })
 
     this.socket = socket
@@ -86,8 +95,10 @@ class BaileysClient implements MessageSender {
       throw new Error('WhatsApp desconectado.')
     }
 
-    for (const chunk of splitReply(text)) {
-      await this.socket.sendMessage(destination, { text: chunk })
+    for (const chunk of splitReply(text, 3500 - BOT_REPLY_PREFIX.length)) {
+      await this.socket.sendMessage(destination, {
+        text: `${BOT_REPLY_PREFIX}${chunk}`,
+      })
     }
   }
 
@@ -108,11 +119,13 @@ class BaileysClient implements MessageSender {
       // Queue before asynchronous LID resolution so events cannot overtake one another.
       this.incoming = this.incoming
         .then(async () => {
-          const incoming = await authorizeIncoming(
-            message,
-            this.options.authorizedPhone,
-            (jid) => socket.signalRepository.lidMapping.getPNForLID(jid),
-          )
+          const incoming = await authorizeIncoming(message, {
+            ...this.options,
+            ownJid: socket.user?.id,
+            ownLid: socket.user?.lid,
+            resolveLid: (jid) =>
+              socket.signalRepository.lidMapping.getPNForLID(jid),
+          })
 
           if (incoming && !this.stopped) {
             await this.options.receive(incoming)
@@ -129,7 +142,7 @@ class BaileysClient implements MessageSender {
   ): void {
     if (update.qr && !this.stopped) {
       this.options.report(
-        'Escaneie o QR code usando a conta separada do bot em Aparelhos conectados.',
+        'Escaneie o QR code com a conta configurada para o bot em Aparelhos conectados.',
       )
       qrcode.generate(update.qr, { small: true })
     }
@@ -191,11 +204,11 @@ class BaileysClient implements MessageSender {
   }
 }
 
-function splitReply(text: string): string[] {
+function splitReply(text: string, limit = 3500): string[] {
   const chunks: string[] = []
 
   for (let start = 0; start < text.length;) {
-    let end = Math.min(start + 3500, text.length)
+    let end = Math.min(start + limit, text.length)
 
     const newline = text.lastIndexOf('\n', end - 1)
 

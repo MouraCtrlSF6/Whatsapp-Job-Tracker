@@ -147,7 +147,9 @@ async function main(): Promise<void> {
 
     const whatsapp: BaileysClient = new BaileysClient({
       authDirectory: config.authDirectory,
-      authorizedPhone: config.authorizedPhone,
+      authorizedPhones: config.authorizedPhones,
+      mode: config.whatsappMode,
+      groupJid: config.whatsappGroupId,
       receive: (message): Promise<void> => processor.enqueue(message),
       report: (event) => console.info(event),
     })

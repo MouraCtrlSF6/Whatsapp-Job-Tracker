@@ -32,6 +32,8 @@ describe('configuração de ambiente', () => {
       model: 'configured-model',
       spreadsheetId: 'sheet-id',
       sheetName: undefined,
+      authorizedPhones: ['5511999999999'],
+      whatsappMode: 'self',
       linkWebSearchEnabled: false,
     })
     expect(readConfig(environment).databasePath).toContain(ToolResultKind.Data)
@@ -58,5 +60,70 @@ describe('configuração de ambiente', () => {
           LINK_WEB_SEARCH_ENABLED: value,
         })).toThrow('LINK_WEB_SEARCH_ENABLED')
     }
+  })
+
+  it('normaliza uma lista de telefones e rejeita qualquer item inválido', () => {
+    expect(
+      readConfig({
+        ...environment,
+        AUTHORIZED_PHONE: '5511999999999, 5511888888888,5511999999999',
+      }).authorizedPhones,
+    ).toEqual(['5511999999999', '5511888888888'])
+
+    for (const phones of [
+      '',
+      '5511999999999,',
+      ',5511999999999',
+      '5511999999999,+5511888888888',
+      '5511999999999;5511888888888',
+    ]) {
+      expect(() =>
+        readConfig({
+          ...environment,
+          AUTHORIZED_PHONE: phones,
+        })).toThrow('AUTHORIZED_PHONE')
+    }
+  })
+
+  it('valida o modo e exige um ID de grupo válido apenas no modo grupo', () => {
+    expect(() =>
+      readConfig({
+        ...environment,
+        WHATSAPP_MODE: 'invalid',
+      })).toThrow('WHATSAPP_MODE')
+
+    for (const id of [
+      '',
+      'nome-do-grupo',
+      'https://chat.whatsapp.com/convite',
+      '5511999999999@s.whatsapp.net',
+    ]) {
+      expect(() =>
+        readConfig({
+          ...environment,
+          WHATSAPP_MODE: 'group',
+          WHATSAPP_GROUP_ID: id,
+        })).toThrow('WHATSAPP_GROUP_ID')
+    }
+
+    for (const id of [
+      '120363123456789@g.us',
+      '5511999999999-1234567890@g.us',
+    ]) {
+      expect(
+        readConfig({
+          ...environment,
+          WHATSAPP_MODE: 'group',
+          WHATSAPP_GROUP_ID: id,
+        }).whatsappGroupId,
+      ).toBe(id)
+    }
+
+    expect(
+      readConfig({
+        ...environment,
+        WHATSAPP_MODE: 'private',
+      }).whatsappMode,
+    ).toBe('private')
   })
 })

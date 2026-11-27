@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WAMessage } from 'baileys'
 import { authorizeIncoming } from '../../src/adapters/whatsapp/authorize-incoming.js'
+import { WhatsAppMode } from '../../src/adapters/whatsapp/whatsapp-settings.js'
 
 const phone = '5511999999999'
 
@@ -16,13 +17,13 @@ const message = (jid = `${phone}@s.whatsapp.net`): WAMessage => ({
 describe('autorização WhatsApp', () => {
   it('aceita somente o telefone autorizado em conversa privada', async () => {
     expect(
-      await authorizeIncoming(
-        message(),
-        phone,
-        async () => null,
-      ),
+      await authorizeIncoming(message(), {
+        mode: WhatsAppMode.Private,
+        authorizedPhones: [phone],
+        resolveLid: async () => null,
+      }),
     ).toMatchObject({
-      id: `${phone}:one`,
+      id: `${phone}@s.whatsapp.net:${phone}@s.whatsapp.net:one`,
       text: 'Olá',
     })
 
@@ -33,11 +34,11 @@ describe('autorização WhatsApp', () => {
       '123@newsletter',
     ]) {
       expect(
-        await authorizeIncoming(
-          message(jid),
-          phone,
-          async () => null,
-        ),
+        await authorizeIncoming(message(jid), {
+          mode: WhatsAppMode.Private,
+          authorizedPhones: [phone],
+          resolveLid: async () => null,
+        }),
       ).toBeUndefined()
     }
 
@@ -45,39 +46,39 @@ describe('autorização WhatsApp', () => {
 
     own.key.fromMe = true
     expect(
-      await authorizeIncoming(
-        own,
-        phone,
-        async () => null,
-      ),
+      await authorizeIncoming(own, {
+        mode: WhatsAppMode.Private,
+        authorizedPhones: [phone],
+        resolveLid: async () => null,
+      }),
     ).toBeUndefined()
   })
 
   it('resolve LID e nunca compara seus dígitos diretamente com o telefone autorizado', async () => {
     expect(
-      await authorizeIncoming(
-        message(`${phone}@lid`),
-        phone,
-        async () => null,
-      ),
+      await authorizeIncoming(message(`${phone}@lid`), {
+        mode: WhatsAppMode.Private,
+        authorizedPhones: [phone],
+        resolveLid: async () => null,
+      }),
     ).toBeUndefined()
     expect(
-      await authorizeIncoming(
-        message('123@lid'),
-        phone,
-        async () => `${phone}@s.whatsapp.net`,
-      ),
+      await authorizeIncoming(message('123@lid'), {
+        mode: WhatsAppMode.Private,
+        authorizedPhones: [phone],
+        resolveLid: async () => `${phone}@s.whatsapp.net`,
+      }),
     ).toMatchObject({ replyTo: '123@lid' })
 
     const alternate = message('123@lid')
 
     alternate.key.remoteJidAlt = `${phone}@s.whatsapp.net`
     expect(
-      await authorizeIncoming(
-        alternate,
-        phone,
-        async () => null,
-      ),
+      await authorizeIncoming(alternate, {
+        mode: WhatsAppMode.Private,
+        authorizedPhones: [phone],
+        resolveLid: async () => null,
+      }),
     ).toBeDefined()
   })
 
@@ -86,22 +87,22 @@ describe('autorização WhatsApp', () => {
 
     media.message = { imageMessage: { caption: 'Texto' } }
     expect(
-      await authorizeIncoming(
-        media,
-        phone,
-        async () => null,
-      ),
+      await authorizeIncoming(media, {
+        mode: WhatsAppMode.Private,
+        authorizedPhones: [phone],
+        resolveLid: async () => null,
+      }),
     ).toBeUndefined()
 
     const noId = message()
 
     noId.key.id = undefined
     expect(
-      await authorizeIncoming(
-        noId,
-        phone,
-        async () => null,
-      ),
+      await authorizeIncoming(noId, {
+        mode: WhatsAppMode.Private,
+        authorizedPhones: [phone],
+        resolveLid: async () => null,
+      }),
     ).toBeUndefined()
 
     const ephemeral = message()
@@ -112,11 +113,11 @@ describe('autorização WhatsApp', () => {
       },
     }
     expect(
-      await authorizeIncoming(
-        ephemeral,
-        phone,
-        async () => null,
-      ),
+      await authorizeIncoming(ephemeral, {
+        mode: WhatsAppMode.Private,
+        authorizedPhones: [phone],
+        resolveLid: async () => null,
+      }),
     ).toMatchObject({ text: 'Texto efêmero' })
   })
 })
