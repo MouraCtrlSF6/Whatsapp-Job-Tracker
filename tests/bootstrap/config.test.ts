@@ -32,7 +32,31 @@ describe('configuração de ambiente', () => {
       model: 'configured-model',
       spreadsheetId: 'sheet-id',
       sheetName: undefined,
+      linkWebSearchEnabled: false,
     })
     expect(readConfig(environment).databasePath).toContain(ToolResultKind.Data)
+  })
+
+  it('exige true ou false explícitos para habilitar busca paga', () => {
+    expect(
+      readConfig({
+        ...environment,
+        LINK_WEB_SEARCH_ENABLED: 'true',
+      }).linkWebSearchEnabled,
+    ).toBe(true)
+    expect(
+      readConfig({
+        ...environment,
+        LINK_WEB_SEARCH_ENABLED: 'false',
+      }).linkWebSearchEnabled,
+    ).toBe(false)
+
+    for (const value of ['', '1', 'yes', 'FALSE']) {
+      expect(() =>
+        readConfig({
+          ...environment,
+          LINK_WEB_SEARCH_ENABLED: value,
+        })).toThrow('LINK_WEB_SEARCH_ENABLED')
+    }
   })
 })

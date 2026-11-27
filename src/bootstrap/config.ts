@@ -13,6 +13,10 @@ const environmentSchema = z.object({
     .string()
     .min(1)
     .refine((value) => value !== 'replace-with-model-id'),
+  LINK_WEB_SEARCH_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
   AUTHORIZED_PHONE: z.string().regex(/^[1-9]\d{7,14}$/),
   GOOGLE_APPLICATION_CREDENTIALS: z.string().min(1),
   GOOGLE_SPREADSHEET_ID: z.string().regex(/^[\w-]+$/),
@@ -35,6 +39,7 @@ function readConfig(environment: NodeJS.ProcessEnv = process.env) {
   return {
     apiKey: value.OPENAI_API_KEY,
     model: value.OPENAI_MODEL,
+    linkWebSearchEnabled: value.LINK_WEB_SEARCH_ENABLED,
     authorizedPhone: value.AUTHORIZED_PHONE,
     googleKeyFile: resolve(value.GOOGLE_APPLICATION_CREDENTIALS),
     spreadsheetId: value.GOOGLE_SPREADSHEET_ID,

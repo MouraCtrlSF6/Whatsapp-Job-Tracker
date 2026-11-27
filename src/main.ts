@@ -8,6 +8,11 @@ import {
 import { GoogleSheetsApi } from './adapters/google/google-sheets-api.js'
 import { SheetsJobRepository } from './adapters/google/sheets-job-repository.js'
 import { SafeLinkReader } from './adapters/links/safe-link-reader.js'
+import { SearchFallbackLinkReader } from './adapters/links/search-fallback-link-reader.js'
+import {
+  WebSearchLinkReader,
+  searchResponsesClient,
+} from './adapters/openai/web-search-link-reader.js'
 import { OpenAIAgent, responsesClient } from './adapters/openai/openai-agent.js'
 import { SqliteState } from './adapters/sqlite/sqlite-state.js'
 import { TextPresenter } from './adapters/presentation/text-presenter.js'
@@ -30,6 +35,21 @@ function composeConversation(
   jobs: SheetsJobRepository,
 ): ConversationInput {
   const clock = new SystemClock()
+
+  const directLinks = new SafeLinkReader()
+
+  const links = config.linkWebSearchEnabled
+    ? new SearchFallbackLinkReader({
+      direct: directLinks,
+      search: new WebSearchLinkReader({
+        client: searchResponsesClient(config.apiKey),
+        model: config.model,
+        clock,
+        report: (metrics) => console.info(JSON.stringify(metrics)),
+      }),
+      clock,
+    })
+    : directLinks
 
   const prepare = new PrepareChange({
     jobs,
@@ -60,7 +80,7 @@ function composeConversation(
     tools: new DispatchTools({
       prepare,
       query: new QueryJobs(jobs),
-      links: new SafeLinkReader(),
+      links,
     }),
     agent: new OpenAIAgent({
       client: responsesClient(config.apiKey),
