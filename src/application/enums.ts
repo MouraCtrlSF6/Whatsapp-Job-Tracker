@@ -37,6 +37,11 @@ enum ToolName {
   PrepareEdit = 'preparar_edicao',
 }
 
+enum LinkReadMethod {
+  Direct = 'direct',
+  WebSearch = 'web_search',
+}
+
 export {
   ProposalKind,
   ProposalState,
@@ -45,4 +50,5 @@ export {
   MessageState,
   ToolResultKind,
   ToolName,
+  LinkReadMethod,
 }

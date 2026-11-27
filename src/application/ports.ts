@@ -1,5 +1,7 @@
 import type { Job } from '../domain/job.js'
 
+import type { LinkReadMethod } from './enums.js'
+
 import type {
   BotReply,
   JobRecord,
@@ -53,13 +55,17 @@ interface Reconciliation {
 }
 
 interface LinkReader {
+  forMessage?(): LinkReader
   read(link: string): Promise<{
     url: string
     text: string
+    method?: LinkReadMethod
+    sources?: string[]
   }>
 }
 
 interface ToolExecutor {
+  forMessage?(): ToolExecutor
   execute(name: string, argumentsValue: unknown): Promise<ToolResult>
 }
 

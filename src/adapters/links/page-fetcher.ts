@@ -4,7 +4,11 @@ import { request as httpsRequest } from 'node:https'
 
 import type { IncomingMessage } from 'node:http'
 
-import { BusinessError } from '../../domain/errors.js'
+import {
+  LinkReadError,
+  LinkReadFailure,
+  httpFailure,
+} from './link-read-error.js'
 
 import type { Address } from './public-address.js'
 
@@ -36,7 +40,10 @@ function readBody(response: IncomingMessage): Promise<string> {
 
       if (bytes > MAX_PAGE_BYTES) {
         response.destroy(
-          new BusinessError('Página muito grande. Envie os dados por texto.'),
+          new LinkReadError(
+            LinkReadFailure.TooLarge,
+            'Página muito grande. Envie os dados por texto.',
+          ),
         )
 
         return
@@ -66,15 +73,21 @@ async function parseResponse(response: IncomingMessage): Promise<Page> {
     }
   }
 
+  if (status !== 200) {
+    response.destroy()
+
+    throw httpFailure(status)
+  }
+
   if (
-    status !== 200 ||
     !/^(text\/html|application\/xhtml\+xml)(;|$)/i.test(contentType) ||
     (response.headers['content-encoding'] &&
       response.headers['content-encoding'] !== 'identity')
   ) {
     response.destroy()
 
-    throw new BusinessError(
+    throw new LinkReadError(
+      LinkReadFailure.UnsupportedFormat,
       'Página indisponível ou em formato não suportado. Envie os dados por texto.',
     )
   }

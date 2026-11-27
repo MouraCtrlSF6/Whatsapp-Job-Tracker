@@ -2,7 +2,7 @@ import { isIP } from 'node:net'
 
 import ipaddr from 'ipaddr.js'
 
-import { BusinessError } from '../../domain/errors.js'
+import { LinkReadError, LinkReadFailure } from './link-read-error.js'
 
 interface Address {
   address: string
@@ -31,11 +31,17 @@ async function resolvePublic(
     url.password ||
     (url.port && !['80', '443'].includes(url.port))
   ) {
-    throw new BusinessError('Use HTTP/HTTPS público nas portas padrão.')
+    throw new LinkReadError(
+      LinkReadFailure.Security,
+      'Use HTTP/HTTPS público nas portas padrão.',
+    )
   }
 
   if (/^(localhost|.*\.localhost|.*\.local|.*\.internal)$/i.test(host)) {
-    throw new BusinessError('Endereço local não permitido.')
+    throw new LinkReadError(
+      LinkReadFailure.Security,
+      'Endereço local não permitido.',
+    )
   }
 
   const addresses = isIP(host)
@@ -51,7 +57,8 @@ async function resolvePublic(
     !addresses.length ||
     addresses.some(({ address }) => !isPublicAddress(address))
   ) {
-    throw new BusinessError(
+    throw new LinkReadError(
+      LinkReadFailure.Security,
       'O link aponta para um endereço privado ou reservado.',
     )
   }

@@ -2,7 +2,14 @@ import { lookup } from 'node:dns/promises'
 
 import type { LinkReader } from '../../application/ports.js'
 
-import { BusinessError } from '../../domain/errors.js'
+import { LinkReadMethod } from '../../application/enums.js'
+
+import {
+  LinkReadError,
+  LinkReadFailure,
+  httpFailure,
+  classifyReadError,
+} from './link-read-error.js'
 
 import { httpLink } from '../../domain/validation.js'
 
@@ -21,14 +28,20 @@ async function withTimeout<T>(
   operation: Promise<T>,
   signal: AbortSignal,
 ): Promise<T> {
-  signal.throwIfAborted()
+  if (signal.aborted) {
+    throw new LinkReadError(
+      LinkReadFailure.Timeout,
+      'Tempo de leitura esgotado. Envie os dados por texto.',
+    )
+  }
 
   let onAbort: () => void = () => {}
 
   const aborted = new Promise<never>((_, reject) => {
     onAbort = () =>
       reject(
-        new BusinessError(
+        new LinkReadError(
+          LinkReadFailure.Timeout,
           'Tempo de leitura esgotado. Envie os dados por texto.',
         ),
       )
@@ -57,11 +70,25 @@ class SafeLinkReader implements LinkReader {
     },
   ) {}
 
-  async read(link: string): Promise<{
-    url: string
-    text: string
-  }> {
-    let url = new URL(httpLink(link))
+  async read(link: string): ReturnType<LinkReader['read']> {
+    try {
+      return await this.readPage(link)
+    } catch (error) {
+      throw classifyReadError(error)
+    }
+  }
+
+  private async readPage(link: string): ReturnType<LinkReader['read']> {
+    let url: URL
+
+    try {
+      url = new URL(httpLink(link))
+    } catch {
+      throw new LinkReadError(
+        LinkReadFailure.InvalidUrl,
+        'Link inválido. Use HTTP/HTTPS público sem credenciais.',
+      )
+    }
 
     const signal = AbortSignal.timeout(12000)
 
@@ -86,19 +113,31 @@ class SafeLinkReader implements LinkReader {
         return {
           url: url.toString(),
           text: htmlText(page.body),
+          method: LinkReadMethod.Direct,
         }
       }
 
       if (!page.location || redirect === 3) {
-        throw new BusinessError(
+        throw new LinkReadError(
+          LinkReadFailure.Redirects,
           'Redirecionamentos demais. Envie os dados por texto.',
         )
       }
 
-      url = new URL(page.location, url)
+      try {
+        url = new URL(page.location, url)
+      } catch {
+        throw new LinkReadError(
+          LinkReadFailure.Redirects,
+          'Redirecionamento inválido. Envie os dados por texto.',
+        )
+      }
     }
 
-    throw new BusinessError('Não consegui ler o link.')
+    throw new LinkReadError(
+      LinkReadFailure.Unavailable,
+      'Não consegui ler o link.',
+    )
   }
 
   private validatePage(page: {
@@ -106,17 +145,19 @@ class SafeLinkReader implements LinkReader {
     contentType: string
     body: string
   }): void {
-    if (
-      page.status !== 200 ||
-      !/^(text\/html|application\/xhtml\+xml)(;|$)/i.test(page.contentType)
-    ) {
-      throw new BusinessError(
+    if (page.status !== 200) {
+      throw httpFailure(page.status)
+    }
+
+    if (!/^(text\/html|application\/xhtml\+xml)(;|$)/i.test(page.contentType)) {
+      throw new LinkReadError(
+        LinkReadFailure.UnsupportedFormat,
         'Página bloqueada ou formato não suportado. Envie os dados por texto.',
       )
     }
 
     if (Buffer.byteLength(page.body) > MAX_PAGE_BYTES) {
-      throw new BusinessError('Página muito grande.')
+      throw new LinkReadError(LinkReadFailure.TooLarge, 'Página muito grande.')
     }
   }
 }
