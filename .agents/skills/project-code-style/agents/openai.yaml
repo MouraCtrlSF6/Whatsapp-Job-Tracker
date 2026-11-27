@@ -1,0 +1,3 @@
+interface:
+  display_name: "Estilo de código do projeto"
+  short_description: "Formatação e legibilidade para TypeScript e JavaScript"
