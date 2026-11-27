@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "node --import tsx --watch src/main.ts",
+    "whatsapp:groups": "node --import tsx src/bootstrap/list-whatsapp-groups.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
