@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+.agents
+skills-lock.json
+package-lock.json
+data
+secrets
