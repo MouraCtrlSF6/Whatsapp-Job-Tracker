@@ -180,4 +180,41 @@ describe('adaptador OpenAI Responses API', () => {
     vi.mocked(client.create).mockRejectedValue(new Error('Network failed'))
     await expect(agent.answer(request, tools)).rejects.toThrow('Network failed')
   })
+
+  it('usa um único escopo de ferramentas por mensagem em todas as rodadas', async () => {
+    const scoped = {
+      execute: vi.fn(async () => ({
+        kind: ToolResultKind.Data as const,
+        value: {},
+      })),
+    }
+
+    const tools = {
+      forMessage: vi.fn(() => scoped),
+      execute: vi.fn(),
+    }
+
+    const client = { create: vi.fn<ResponsesClient['create']>() }
+
+    const agent = new OpenAIAgent({
+      client,
+      model: 'configured-model',
+    })
+
+    for (let message = 0; message < 2; message++) {
+      client.create
+        .mockResolvedValueOnce(
+          call(ToolName.ReadLink, '{"link":"https://example.org/42"}'),
+        )
+        .mockResolvedValueOnce(
+          call(ToolName.ReadLink, '{"link":"https://example.org/42"}'),
+        )
+        .mockResolvedValueOnce(textResponse('Dados indisponíveis.'))
+      await agent.answer(request, tools)
+    }
+
+    expect(tools.forMessage).toHaveBeenCalledTimes(2)
+    expect(tools.execute).not.toHaveBeenCalled()
+    expect(scoped.execute).toHaveBeenCalledTimes(4)
+  })
 })

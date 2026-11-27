@@ -22,6 +22,13 @@ class DispatchTools implements ToolExecutor {
     },
   ) {}
 
+  forMessage(): ToolExecutor {
+    return new DispatchTools({
+      ...this.dependencies,
+      links: this.dependencies.links.forMessage?.() ?? this.dependencies.links,
+    })
+  }
+
   async execute(name: string, argumentsValue: unknown): Promise<ToolResult> {
     try {
       return await this.dispatch(name, argumentsValue)

@@ -52,6 +52,8 @@ class OpenAIAgent implements ConversationAgent {
     request: Parameters<ConversationAgent['answer']>[0],
     tools: ToolExecutor,
   ): Promise<BotReply> {
+    const scopedTools = tools.forMessage?.() ?? tools
+
     const input: ResponseInput = [
       ...request.history,
       {
@@ -93,7 +95,7 @@ class OpenAIAgent implements ConversationAgent {
       }
 
       for (const call of calls) {
-        const result = await this.executeCall(call, tools)
+        const result = await this.executeCall(call, scopedTools)
 
         if (result.kind === ToolResultKind.Reply) {
           return result.reply
