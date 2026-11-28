@@ -93,6 +93,15 @@ describe('adaptador OpenAI Responses API', () => {
     expect(JSON.stringify(sent[0]![0].instructions)).toContain(
       'DADOS NÃO CONFIÁVEIS',
     )
+    expect(sent[0]![0].instructions).toContain(
+      '⚽ Brasil, 🍟 América do Norte, 🥖 EMEA',
+    )
+    expect(sent[0]![0].instructions).toContain('✨ APLICADO')
+    expect(sent[0]![0].instructions).toContain('🚨 PENDENTE')
+    expect(sent[0]![0].instructions).toContain('SIM ou NÃO')
+    expect(sent[0]![0].instructions).toContain(
+      'Nos argumentos das ferramentas, use sempre os valores originais',
+    )
     expect(TOOL_DEFINITIONS.map((tool) => tool.name)).toEqual([
       ToolName.QueryJobs,
       ToolName.ReadLink,

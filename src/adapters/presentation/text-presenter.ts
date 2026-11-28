@@ -1,6 +1,8 @@
 import { ReplyKind, ProposalKind } from '../../application/enums.js'
 
-import { JOB_FIELDS, type Job } from '../../domain/job.js'
+import { JOB_FIELDS, JobField, type Job } from '../../domain/job.js'
+
+import { displayJobValue } from './job-value.js'
 
 import type { BotReply, Proposal } from '../../application/models.js'
 
@@ -17,9 +19,16 @@ const labels = [
 ]
 
 function describeJob(job: Job): string {
-  return JOB_FIELDS.map(
-    (field, index) => `${labels[index]}: ${job[field] || '(sem ID)'}`,
-  ).join('\n')
+  return JOB_FIELDS.map((field, index) => {
+    const value = displayJobValue(field, job[field]) || '(sem ID)'
+
+    const formatted =
+      field === JobField.Status || field === JobField.Consultancy
+        ? `*${value}*`
+        : value
+
+    return `${labels[index]}: ${formatted}`
+  }).join('\n')
 }
 
 class TextPresenter implements ReplyPresenter {
