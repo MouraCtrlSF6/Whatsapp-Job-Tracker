@@ -183,7 +183,7 @@ No grupo, envie por exemplo:
 !tracker Cadastre esta vaga: https://exemplo.com/vagas/123
 !tracker confirmar ABCDEF
 !tracker cancelar
-!tracker verificar
+!tracker reconciliar
 !tracker encerrar ABCDEF
 ```
 
@@ -278,18 +278,35 @@ O estilo usa dois espaços, aspas simples, ausência de ponto e vírgula, blocos
 
 ## 🛡️ Confirmação, recuperação e segurança
 
+Os comandos abaixo são processados diretamente, sem chamadas ao agente. Use o prefixo `!tracker` na conversa ou no grupo configurado, por exemplo `!tracker verificar 00042`.
+
+| Comando           | Efeito                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `verificar ID`    | Busca uma vaga pelo ID exato e apresenta todos os seus campos                                                                  |
+| `listar [STATUS]` | Lista todas as vagas e sua contagem, sem limite de 40; filtra pelo status opcional, ignorando caixa e espaços nas extremidades |
+| `aplicar ID`      | Prepara a mudança para ✨ APLICADO                                                                                             |
+| `aprovar ID`      | Prepara a mudança para 🎉 POSITIVA                                                                                             |
+| `rejeitar ID`     | Prepara a mudança para 🤡 NEGATIVA                                                                                             |
+| `help` ou `ajuda` | Mostra os comandos, sintaxe e descrição                                                                                        |
+
+Exemplo de filtro: `!tracker listar não se aplica`. Os comandos de status exigem confirmação com código antes de gravar. IDs repetidos exigem selecionar a vaga pela conversa. Listagens longas são divididas em mensagens pelo adaptador do WhatsApp. Outros pedidos são encaminhados ao agente.
+
 | Mensagem           | Efeito                                                       |
 | ------------------ | ------------------------------------------------------------ |
 | `confirmar ABCDEF` | Autoriza a proposta atual com o código recebido              |
 | `cancelar`         | Descarta uma proposta ainda não executada                    |
-| `verificar`        | Relê a planilha para reconciliar uma gravação incerta        |
+| `reconciliar`      | Relê a planilha para reconciliar uma gravação incerta        |
 | `encerrar ABCDEF`  | Encerra uma pendência incerta após o fluxo de revisão manual |
 
 Responder apenas `sim` não autoriza gravações. Corrigir uma proposta gera outro código. Se o resultado de uma escrita for incerto, a intenção permanece no SQLite, inclusive após reinício, e não é repetida automaticamente.
 
-Nesse caso, envie `verificar`. Se a incerteza persistir, confira a planilha manualmente e envie `cancelar` para receber o código de `encerrar ABCDEF`. Encerrar libera novos pedidos sem repetir a escrita anterior nem declarar seu sucesso ou falha.
+Nesse caso, envie `reconciliar`. Se a incerteza persistir, confira a planilha manualmente e envie `cancelar` para receber o código de `encerrar ABCDEF`. Encerrar libera novos pedidos sem repetir a escrita anterior nem declarar seu sucesso ou falha.
 
 Antes de editar, o bot relê a planilha e identifica o registro pelos dados completos. Mudanças desde a proposta exigem nova confirmação. **Evite editar ou ordenar manualmente durante uma confirmação:** não há transação conjunta entre Sheets e SQLite nem comparação condicional de células; uma alteração concorrente ainda pode ocorrer entre leitura e escrita.
+
+Novos registros usam Status e Consultoria em **negrito e caixa alta**. Status recebe as cores da paleta do Sheets: `🧐 NÃO SE APLICA` em cinza-claro-3 sobre roxo padrão; `✨ APLICADO` em preto sobre amarelo-claro-1; `🤡 NEGATIVA` em cinza-claro-3 sobre vermelho-escuro-1; `🎉 POSITIVA` em preto sobre verde. `🚨 PENDENTE` usa preto sobre branco. Região recebe os prefixos `⚽ Brasil`, `🍟 América do Norte` e `🥖 EMEA`. Edições aplicam esse padrão apenas aos campos alterados; registros antigos continuam legíveis sem migração.
+
+Os valores continuam sendo enviados como `RAW`. A formatação é uma chamada separada, limitada às células gravadas; uma falha nessa etapa pode deixar os dados salvos sem o estilo. A reconciliação verifica os dados e evita repetir a inclusão, mas não verifica nem reaplica a formatação.
 
 Outras proteções e limites:
 
