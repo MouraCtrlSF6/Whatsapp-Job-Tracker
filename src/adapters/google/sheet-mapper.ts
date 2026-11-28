@@ -4,6 +4,8 @@ import { createJob, JOB_FIELDS, jobSignature } from '../../domain/job.js'
 
 import type { JobRecord, JobSnapshot } from '../../application/models.js'
 
+import { domainValue } from './sheet-presentation.js'
+
 const HEADERS = [
   'ID',
   'TÍTULO',
@@ -35,7 +37,10 @@ function mapRecord(cells: string[], row: number): JobRecord {
   try {
     const job = createJob(
       Object.fromEntries(
-        JOB_FIELDS.map((field, index) => [field, cells[index]]),
+        JOB_FIELDS.map((field, index) => [
+          field,
+          domainValue(field, cells[index]!),
+        ]),
       ),
     )
 

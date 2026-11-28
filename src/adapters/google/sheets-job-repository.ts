@@ -8,15 +8,27 @@ import type { JobRepository } from '../../application/ports.js'
 
 import { hasTemplateHeaders, parseSheet, quoteSheet } from './sheet-mapper.js'
 
+import {
+  cellFormat,
+  sheetValue,
+  type CellFormat,
+  type ColumnFormat,
+} from './sheet-presentation.js'
+
 interface CellUpdate {
   range: string
   values: string[][]
+  format?: CellFormat
 }
 
 interface SheetsApi {
   titles(): Promise<string[]>
   values(range: string): Promise<unknown[][]>
-  append(range: string, values: string[][]): Promise<void>
+  append(
+    range: string,
+    values: string[][],
+    formats?: ColumnFormat[],
+  ): Promise<void>
   update(data: CellUpdate[]): Promise<void>
 }
 
@@ -36,9 +48,24 @@ class SheetsJobRepository implements JobRepository {
   }
 
   async append(location: string, job: Job): Promise<void> {
-    await this.api.append(`${quoteSheet(location)}!A:G`, [
-      JOB_FIELDS.map((field) => job[field]),
-    ])
+    const formats = JOB_FIELDS.flatMap((field, column) => {
+      const format = cellFormat(field, job[field])
+
+      return format
+        ? [
+          {
+            column,
+            format,
+          },
+        ]
+        : []
+    })
+
+    await this.api.append(
+      `${quoteSheet(location)}!A:G`,
+      [JOB_FIELDS.map((field) => sheetValue(field, job[field]))],
+      formats,
+    )
   }
 
   async update(location: string, before: JobRecord, next: Job): Promise<void> {
@@ -50,7 +77,8 @@ class SheetsJobRepository implements JobRepository {
       return [
         {
           range: `${quoteSheet(location)}!${String.fromCharCode(65 + column)}${before.row}`,
-          values: [[next[field]]],
+          values: [[sheetValue(field, next[field])]],
+          format: cellFormat(field, next[field]),
         },
       ]
     })
