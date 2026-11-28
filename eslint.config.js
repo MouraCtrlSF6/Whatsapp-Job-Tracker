@@ -4,7 +4,16 @@ import stylistic from '@stylistic/eslint-plugin'
 import projectStyle from './tooling/style-rules.mjs'
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', '.agents/**'] },
+  {
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      '.agents/**',
+      'data/**',
+      'secrets/**',
+      'coverage/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
