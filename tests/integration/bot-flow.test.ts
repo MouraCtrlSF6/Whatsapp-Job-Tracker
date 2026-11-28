@@ -1,24 +1,44 @@
 import { ToolName } from '../../src/application/enums.js'
+
 import { ApplicationStatus } from '../../src/domain/job.js'
+
 import { describe, expect, it, vi } from 'vitest'
+
 import {
   OpenAIAgent,
   type ResponsesClient,
 } from '../../src/adapters/openai/openai-agent.js'
+
 import { TextPresenter } from '../../src/adapters/presentation/text-presenter.js'
+
 import { Conversation } from '../../src/application/conversation.js'
+
 import { PrepareChange } from '../../src/application/prepare-change.js'
+
 import { ConfirmChange } from '../../src/application/confirm-change.js'
+
 import { ReconcileChange } from '../../src/application/reconcile-change.js'
+
 import { ResolvePending } from '../../src/application/resolve-pending.js'
+
 import { QueryJobs } from '../../src/application/query-jobs.js'
+
 import { DispatchTools } from '../../src/application/dispatch-tools.js'
+
 import { ProcessMessage } from '../../src/application/process-message.js'
+
 import { SafeLinkReader } from '../../src/adapters/links/safe-link-reader.js'
+
 import { SearchFallbackLinkReader } from '../../src/adapters/links/search-fallback-link-reader.js'
+
 import { WebSearchLinkReader } from '../../src/adapters/openai/web-search-link-reader.js'
+
 import { searchResponse } from '../support/search-response.js'
+
 import { job, FakeTime, MemoryJobs, MemoryState } from '../support/fakes.js'
+
+import { JobCommands } from '../../src/application/job-commands.js'
+
 describe('fluxo completo com serviços simulados', () => {
   it('extrai link, pede confirmação, grava, edita e não duplica uma mensagem recebida', async () => {
     const state = new MemoryState()
@@ -109,6 +129,10 @@ describe('fluxo completo com serviços simulados', () => {
     const scope = vi.spyOn(links, 'forMessage')
 
     const conversation = new Conversation({
+      commands: new JobCommands({
+        jobs,
+        prepare,
+      }),
       state,
       clock: time,
       tools: new DispatchTools({

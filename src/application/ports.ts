@@ -1,4 +1,4 @@
-import type { Job } from '../domain/job.js'
+import type { ApplicationStatus, Job } from '../domain/job.js'
 
 import type { LinkReadMethod } from './enums.js'
 
@@ -96,6 +96,12 @@ interface ConversationInput {
   reply(text: string): Promise<BotReply>
 }
 
+interface DirectJobCommands {
+  verify(id: string): Promise<BotReply>
+  list(status: string): Promise<BotReply>
+  setStatus(id: string, status: ApplicationStatus): Promise<BotReply>
+}
+
 interface ChangePreparation {
   create(input: unknown): Promise<BotReply>
   edit(request: {
@@ -118,6 +124,7 @@ interface JobQuery {
 }
 
 export type {
+  DirectJobCommands,
   JobRepository,
   ProposalStore,
   HistoryStore,

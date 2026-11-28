@@ -10,9 +10,25 @@ enum ProposalState {
 }
 
 enum ReplyKind {
+  Jobs = 'jobs',
   Notice = 'notice',
   Proposal = 'proposal',
   Committed = 'committed',
+}
+
+enum ConversationCommand {
+  Help = 'help',
+  HelpAlias = 'ajuda',
+  Verify = 'verificar',
+  List = 'listar',
+  Apply = 'aplicar',
+  Approve = 'aprovar',
+  Reject = 'rejeitar',
+  Confirm = 'confirmar',
+  Cancel = 'cancelar',
+  CancelAlias = 'cancela',
+  Reconcile = 'reconciliar',
+  Dismiss = 'encerrar',
 }
 
 enum TurnRole {
@@ -43,6 +59,7 @@ enum LinkReadMethod {
 }
 
 export {
+  ConversationCommand,
   ProposalKind,
   ProposalState,
   ReplyKind,

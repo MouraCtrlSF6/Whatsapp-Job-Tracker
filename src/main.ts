@@ -24,6 +24,7 @@ import { ResolvePending } from './application/resolve-pending.js'
 import { QueryJobs } from './application/query-jobs.js'
 import { DispatchTools } from './application/dispatch-tools.js'
 import { Conversation } from './application/conversation.js'
+import { JobCommands } from './application/job-commands.js'
 import { ProcessMessage } from './application/process-message.js'
 import type { ConversationInput } from './application/ports.js'
 
@@ -64,6 +65,10 @@ function composeConversation(
   })
 
   return new Conversation({
+    commands: new JobCommands({
+      jobs,
+      prepare,
+    }),
     state,
     clock,
     reconcile,

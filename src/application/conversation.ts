@@ -1,4 +1,10 @@
-import { ProposalState } from './enums.js'
+import { ConversationCommand, ProposalState } from './enums.js'
+
+import { ApplicationStatus } from '../domain/job.js'
+
+import { notice } from './models.js'
+
+import { COMMAND_HELP } from './command-help.js'
 
 import type { BotReply } from './models.js'
 
@@ -7,6 +13,7 @@ import type {
   Clock,
   ConversationAgent,
   ConversationInput,
+  DirectJobCommands,
   HistoryStore,
   PendingResolution,
   ProposalStore,
@@ -22,35 +29,64 @@ interface Dependencies {
   confirm: ChangeConfirmation
   reconcile: Reconciliation
   resolve: PendingResolution
+  commands: DirectJobCommands
 }
 
 class Conversation implements ConversationInput {
   constructor(private dependencies: Dependencies) {}
 
   async reply(text: string): Promise<BotReply> {
-    const command = text.trim()
+    const [command = '', ...argumentsValue] = text.trim().split(/\s+/)
 
-    const confirmation = /^confirmar\s+([a-f\d]{6})$/i.exec(command)
+    const argument = argumentsValue.join(' ').trim()
 
-    if (confirmation) {
-      return this.dependencies.confirm.execute(confirmation[1]!.toUpperCase())
+    switch (command.toLocaleLowerCase('pt-BR')) {
+      case ConversationCommand.Help:
+      case ConversationCommand.HelpAlias:
+        return notice(COMMAND_HELP)
+      case ConversationCommand.Verify:
+        return this.dependencies.commands.verify(argument)
+      case ConversationCommand.List:
+        return this.dependencies.commands.list(argument)
+      case ConversationCommand.Apply:
+        return this.dependencies.commands.setStatus(
+          argument,
+          ApplicationStatus.Applied,
+        )
+      case ConversationCommand.Approve:
+        return this.dependencies.commands.setStatus(
+          argument,
+          ApplicationStatus.Offered,
+        )
+      case ConversationCommand.Reject:
+        return this.dependencies.commands.setStatus(
+          argument,
+          ApplicationStatus.Rejected,
+        )
+      case ConversationCommand.Confirm:
+        return /^[a-f\d]{6}$/i.test(argument)
+          ? this.dependencies.confirm.execute(argument.toUpperCase())
+          : notice(
+            'Use confirmar seguido do código de seis caracteres da proposta.',
+          )
+      case ConversationCommand.Cancel:
+      case ConversationCommand.CancelAlias:
+        return argument
+          ? notice('Use cancelar sem argumentos.')
+          : this.dependencies.resolve.cancel()
+      case ConversationCommand.Reconcile:
+        return argument
+          ? notice('Use reconciliar sem argumentos.')
+          : this.dependencies.reconcile.execute()
+      case ConversationCommand.Dismiss:
+        return /^[a-f\d]{6}$/i.test(argument)
+          ? this.dependencies.resolve.dismiss(argument.toUpperCase())
+          : notice(
+            'Use encerrar seguido do código de seis caracteres da pendência.',
+          )
+      default:
+        return this.askAgent(text)
     }
-
-    if (/^(cancelar|cancela)$/i.test(command)) {
-      return this.dependencies.resolve.cancel()
-    }
-
-    if (/^verificar$/i.test(command)) {
-      return this.dependencies.reconcile.execute()
-    }
-
-    const dismissal = /^encerrar\s+([a-f\d]{6})$/i.exec(command)
-
-    if (dismissal) {
-      return this.dependencies.resolve.dismiss(dismissal[1]!.toUpperCase())
-    }
-
-    return this.askAgent(text)
   }
 
   private async askAgent(text: string): Promise<BotReply> {

@@ -33,6 +33,14 @@ function describeJob(job: Job): string {
 
 class TextPresenter implements ReplyPresenter {
   present(reply: BotReply): string {
+    if (reply.kind === ReplyKind.Jobs) {
+      const heading = reply.single
+        ? 'A vaga foi encontrada:'
+        : `Vagas encontradas: ${reply.jobs.length}`
+
+      return `${heading}\n\n${reply.jobs.map(describeListedJob).join('\n\n') || 'Nenhuma vaga encontrada.'}`
+    }
+
     if (reply.kind === ReplyKind.Notice) {
       return reply.text
     }
@@ -54,6 +62,17 @@ class TextPresenter implements ReplyPresenter {
 
     return `${before}${action}:\n${describeJob(proposal.next)}\n\nPara gravar, responda confirmar ${proposal.code}. Para desistir, cancelar. Você pode pedir correções antes de confirmar. A proposta expira em 15 minutos.`
   }
+}
+
+function describeListedJob(job: Job): string {
+  return [
+    `- *${job.title}* — ${job.company}`,
+    `- ID: ${job.id || '(sem ID)'}`,
+    `- Região: ${displayJobValue(JobField.Region, job.region)}`,
+    `- Consultoria: ${displayJobValue(JobField.Consultancy, job.consultancy)}`,
+    `- Status: ${displayJobValue(JobField.Status, job.status)}`,
+    `- Link: ${job.link}`,
+  ].join('\n')
 }
 
 export { describeJob, TextPresenter }

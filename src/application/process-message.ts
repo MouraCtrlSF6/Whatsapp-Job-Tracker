@@ -46,7 +46,7 @@ class ProcessMessage {
       await sender.send(
         message.replyTo,
         claim.previous.reply ??
-          'Este pedido foi interrompido antes de concluir. Envie verificar para conferir uma possível gravação; depois consulte a planilha.',
+          'Este pedido foi interrompido antes de concluir. Envie reconciliar para conferir uma possível gravação; depois consulte a planilha.',
       )
 
       return
@@ -74,7 +74,7 @@ class ProcessMessage {
 
       return error instanceof BusinessError
         ? error.message
-        : 'Não consegui concluir o pedido. Nenhum sucesso foi confirmado. Tente novamente; se havia uma confirmação, envie verificar.'
+        : 'Não consegui concluir o pedido. Nenhum sucesso foi confirmado. Tente novamente; se havia uma confirmação, envie reconciliar.'
     }
   }
 }

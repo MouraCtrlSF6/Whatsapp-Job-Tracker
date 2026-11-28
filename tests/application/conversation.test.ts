@@ -8,6 +8,7 @@ import {
 import { ApplicationStatus } from '../../src/domain/job.js'
 import { describe, expect, it, vi } from 'vitest'
 import { Conversation } from '../../src/application/conversation.js'
+import { JobCommands } from '../../src/application/job-commands.js'
 import { DispatchTools } from '../../src/application/dispatch-tools.js'
 import { PrepareChange } from '../../src/application/prepare-change.js'
 import { QueryJobs } from '../../src/application/query-jobs.js'
@@ -65,6 +66,10 @@ function setup() {
   }
 
   const conversation = new Conversation({
+    commands: new JobCommands({
+      jobs,
+      prepare,
+    }),
     state,
     clock: time,
     tools,
@@ -90,12 +95,177 @@ function setup() {
 }
 
 describe('conversa e ferramentas', () => {
+  it.each(['help', 'ajuda', '  AJUDA  '])(
+    'exibe sintaxe e descrição com %s sem agente ou planilha',
+    async (command) => {
+      const { conversation, agent, jobs } = setup()
+
+      const read = vi.spyOn(jobs, 'read')
+
+      const result = await conversation.reply(command)
+
+      expect(result).toMatchObject({
+        kind: ReplyKind.Notice,
+        text: expect.stringContaining('!tracker *verificar* ID'),
+      })
+      expect(result).toMatchObject({
+        text: expect.stringContaining('!tracker *listar* [STATUS]'),
+      })
+      expect(result).toMatchObject({
+        text: expect.stringContaining('!tracker *aplicar* ID'),
+      })
+      expect(result).toMatchObject({
+        text: expect.stringContaining('!tracker *aprovar* ID'),
+      })
+      expect(result).toMatchObject({
+        text: expect.stringContaining('!tracker *rejeitar* ID'),
+      })
+      expect(result).toMatchObject({
+        text: expect.stringContaining('!tracker *reconciliar*'),
+      })
+      expect(agent.answer).not.toHaveBeenCalled()
+      expect(read).not.toHaveBeenCalled()
+    },
+  )
+
+  it('busca ID textual exato sem agente, mantendo zeros à esquerda', async () => {
+    const { conversation, agent, jobs } = setup()
+
+    jobs.snapshot.records = [
+      record(job),
+      record(
+        {
+          ...job,
+          id: '000420',
+        },
+        4,
+      ),
+    ]
+    expect(await conversation.reply('  VERIFICAR  00042  ')).toEqual({
+      kind: ReplyKind.Jobs,
+      jobs: [job],
+      single: true,
+    })
+    await expect(conversation.reply('verificar 42')).rejects.toThrow(
+      'Nenhuma vaga',
+    )
+    expect(agent.answer).not.toHaveBeenCalled()
+  })
+
+  it('lista todos os registros, inclusive além do limite do agente, e filtra status sem diferenciar caixa', async () => {
+    const { conversation, agent, jobs } = setup()
+
+    jobs.snapshot.records = Array.from({ length: 45 }, (_, index) =>
+      record(
+        {
+          ...job,
+          id: String(index),
+        },
+        index + 3,
+      ))
+    jobs.snapshot.records.push(
+      record(
+        {
+          ...job,
+          id: 'outro',
+          status: ApplicationStatus.NotApplicable,
+        },
+        48,
+      ),
+    )
+
+    const all = await conversation.reply('listar')
+
+    expect(all).toMatchObject({
+      kind: ReplyKind.Jobs,
+      single: false,
+    })
+
+    if (all.kind !== ReplyKind.Jobs) {
+      throw new Error('Esperava listagem')
+    }
+
+    expect(all.jobs).toHaveLength(46)
+    expect(await conversation.reply('listar   nÃo Se ApLiCa   ')).toMatchObject(
+      { jobs: [{ id: 'outro' }] },
+    )
+    expect(await conversation.reply('listar aplicado')).toMatchObject({
+      jobs: [],
+    })
+    await expect(
+      conversation.reply('listar status inexistente'),
+    ).rejects.toThrow('Status inválido')
+    expect(agent.answer).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['aplicar', ApplicationStatus.Applied],
+    ['aprovar', ApplicationStatus.Offered],
+    ['rejeitar', ApplicationStatus.Rejected],
+  ])(
+    '%s prepara apenas o status e exige confirmação sem chamar o agente',
+    async (command, status) => {
+      const { conversation, agent, jobs, state } = setup()
+
+      jobs.snapshot.records = [record(job)]
+      expect(
+        await conversation.reply(`${command.toUpperCase()} ${job.id}`),
+      ).toMatchObject({
+        kind: ReplyKind.Proposal,
+        proposal: {
+          next: {
+            ...job,
+            status,
+          },
+          before: { job },
+          code: expect.any(String),
+        },
+      })
+      expect(state.pending()?.next.status).toBe(status)
+      expect(jobs.writes).toBe(0)
+      expect(agent.answer).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(['verificar', 'aplicar', 'aprovar', 'rejeitar'])(
+    'rejeita ID ausente em %s sem agente',
+    async (command) => {
+      const { conversation, agent } = setup()
+
+      await expect(conversation.reply(command)).rejects.toThrow('Informe o ID')
+      expect(agent.answer).not.toHaveBeenCalled()
+    },
+  )
+
+  it('recusa IDs ambíguos e falhas de leitura sem preparar mudanças nem delegar ao agente', async () => {
+    const { conversation, jobs, state, agent } = setup()
+
+    jobs.snapshot.records = [
+      record(job),
+      record(
+        {
+          ...job,
+          company: 'Outra',
+        },
+        4,
+      ),
+    ]
+    await expect(conversation.reply(`aplicar ${job.id}`)).rejects.toThrow(
+      'Mais de uma vaga',
+    )
+    expect(state.pending()).toBeUndefined()
+    jobs.readFailure = true
+    await expect(conversation.reply('listar')).rejects.toThrow('Offline')
+    expect(agent.answer).not.toHaveBeenCalled()
+    expect(jobs.writes).toBe(0)
+  })
+
   it('processa confirmação e cancelamento sem delegar ao modelo', async () => {
     const { conversation, agent, confirm, resolve, reconcile } = setup()
 
     await conversation.reply('confirmar abcdef')
     await conversation.reply('cancelar')
-    await conversation.reply('verificar')
+    await conversation.reply('reconciliar')
     expect(confirm.execute).toHaveBeenCalledWith('ABCDEF')
     expect(resolve.cancel).toHaveBeenCalled()
     expect(reconcile.execute).toHaveBeenCalled()

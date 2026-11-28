@@ -88,7 +88,7 @@ class PrepareChange {
 
     if (pending && pending.state !== ProposalState.Prepared) {
       throw new BusinessError(
-        'Há uma gravação de resultado incerto. Envie verificar antes de outro pedido.',
+        'Há uma gravação de resultado incerto. Envie reconciliar antes de outro pedido.',
       )
     }
   }

@@ -47,7 +47,7 @@ class ReconcileChange implements Reconciliation {
     })
 
     return notice(
-      'O resultado da gravação está incerto. Não vou repeti-la automaticamente. Envie verificar para consultar novamente, ou confira a planilha antes de cancelar a pendência.',
+      'O resultado da gravação está incerto. Não vou repeti-la automaticamente. Envie reconciliar para consultar novamente, ou confira a planilha antes de cancelar a pendência.',
     )
   }
 

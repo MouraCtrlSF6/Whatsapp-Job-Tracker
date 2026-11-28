@@ -19,6 +19,43 @@ import { job, record } from '../support/fakes.js'
 describe('apresentação das vagas no WhatsApp', () => {
   const presenter = new TextPresenter()
 
+  it('exibe uma vaga encontrada no formato do comando verificar', () => {
+    expect(
+      presenter.present({
+        kind: ReplyKind.Jobs,
+        jobs: [job],
+        single: true,
+      }),
+    ).toBe(
+      `A vaga foi encontrada:\n\n- *Backend Engineer* — Empresa Exemplo\n- ID: 00042\n- Região: ⚽ Brasil\n- Consultoria: NÃO\n- Status: 🚨 PENDENTE\n- Link: https://example.org/jobs/42`,
+    )
+  })
+
+  it('inclui a contagem total no cabeçalho e todos os registros da listagem', () => {
+    const reply = presenter.present({
+      kind: ReplyKind.Jobs,
+      single: false,
+      jobs: [
+        job,
+        {
+          ...job,
+          id: '99',
+        },
+      ],
+    })
+
+    expect(reply).toMatch(/^Vagas encontradas: 2\n\n/)
+    expect(reply).toContain('- ID: 00042')
+    expect(reply).toContain('- ID: 99')
+    expect(
+      presenter.present({
+        kind: ReplyKind.Jobs,
+        single: false,
+        jobs: [],
+      }),
+    ).toBe('Vagas encontradas: 0\n\nNenhuma vaga encontrada.')
+  })
+
   it.each([
     [ApplicationStatus.Applied, '✨ APLICADO'],
     [ApplicationStatus.Pending, '🚨 PENDENTE'],

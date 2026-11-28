@@ -32,6 +32,11 @@ interface Proposal {
 
 type BotReply =
   | {
+    kind: ReplyKind.Jobs
+    jobs: Job[]
+    single: boolean
+  }
+  | {
     kind: ReplyKind.Notice
     text: string
   }
