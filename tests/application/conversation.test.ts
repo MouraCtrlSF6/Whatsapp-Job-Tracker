@@ -95,6 +95,53 @@ function setup() {
 }
 
 describe('conversa e ferramentas', () => {
+  it.each([
+    ['contar', 46],
+    ['  CONTAR   pEnDeNtE  ', 45],
+    ['contar   NÃO SE APLICA  ', 1],
+    ['contar aplicado', 0],
+  ])(
+    'retorna apenas a contagem com %s sem chamar o agente',
+    async (command, total) => {
+      const { conversation, agent, jobs } = setup()
+
+      jobs.snapshot.records = Array.from({ length: 45 }, (_, index) =>
+        record(
+          {
+            ...job,
+            id: String(index),
+          },
+          index + 3,
+        ))
+      jobs.snapshot.records.push(
+        record(
+          {
+            ...job,
+            status: ApplicationStatus.NotApplicable,
+          },
+          48,
+        ),
+      )
+      expect(await conversation.reply(command)).toEqual({
+        kind: ReplyKind.Notice,
+        text: `Vagas encontradas: ${total}`,
+      })
+      expect(agent.answer).not.toHaveBeenCalled()
+      expect(jobs.writes).toBe(0)
+    },
+  )
+
+  it('valida o status de contar e propaga falhas da planilha sem chamar o agente', async () => {
+    const { conversation, agent, jobs } = setup()
+
+    await expect(conversation.reply('contar inexistente')).rejects.toThrow(
+      'Status inválido',
+    )
+    jobs.readFailure = true
+    await expect(conversation.reply('contar')).rejects.toThrow('Offline')
+    expect(agent.answer).not.toHaveBeenCalled()
+  })
+
   it.each(['help', 'ajuda', '  AJUDA  '])(
     'exibe sintaxe e descrição com %s sem agente ou planilha',
     async (command) => {

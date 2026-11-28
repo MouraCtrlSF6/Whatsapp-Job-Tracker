@@ -2,6 +2,7 @@ const COMMAND_HELP = `Comandos disponíveis:
 
   !tracker *verificar* ID: Busca uma vaga pelo ID exato.
   !tracker *listar* [STATUS]: Lista todas as vagas e a contagem; STATUS é opcional.
+  !tracker *contar* [STATUS]: Retorna apenas a contagem de vagas; STATUS é opcional.
   !tracker *aplicar* ID: Prepara a mudança para ✨ APLICADO.
   !tracker *aprovar* ID: Prepara a mudança para 🎉 POSITIVA.
   !tracker *rejeitar* ID: Prepara a mudança para 🤡 NEGATIVA.
@@ -11,7 +12,7 @@ const COMMAND_HELP = `Comandos disponíveis:
   !tracker *encerrar* CÓDIGO: Encerra uma pendência incerta após a revisão manual orientada pelo bot.
   !tracker *help*: Exibe esta ajuda (sinônimo: ajuda).
 
-Status aceitos em listar: Não se aplica, Pendente, Aplicado, Negativa, Positiva.
+Status aceitos em listar e contar: Não se aplica, Pendente, Aplicado, Negativa, Positiva.
   Exemplos: !tracker listar pendente; !tracker verificar 00042.
 
 Aplicar, aprovar e rejeitar exigem confirmar com o código antes de gravar.

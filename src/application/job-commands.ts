@@ -1,8 +1,10 @@
-import { ApplicationStatus } from '../domain/job.js'
+import { ApplicationStatus, type Job } from '../domain/job.js'
 
 import { BusinessError } from '../domain/errors.js'
 
 import { ReplyKind } from './enums.js'
+
+import { notice } from './models.js'
 
 import type { BotReply, JobRecord } from './models.js'
 
@@ -31,6 +33,22 @@ class JobCommands implements DirectJobCommands {
   }
 
   async list(status: string): Promise<BotReply> {
+    const jobs = await this.filteredJobs(status)
+
+    return {
+      kind: ReplyKind.Jobs,
+      jobs,
+      single: false,
+    }
+  }
+
+  async count(status: string): Promise<BotReply> {
+    const jobs = await this.filteredJobs(status)
+
+    return notice(`Vagas encontradas: ${jobs.length}`)
+  }
+
+  private async filteredJobs(status: string): Promise<Job[]> {
     const filter = status.trim().toLocaleLowerCase('pt-BR')
 
     const selected = Object.values(ApplicationStatus).find(
@@ -45,15 +63,9 @@ class JobCommands implements DirectJobCommands {
 
     const snapshot = await this.dependencies.jobs.read()
 
-    const jobs = snapshot.records
+    return snapshot.records
       .filter(({ job }) => !selected || job.status === selected)
       .map(({ job }) => job)
-
-    return {
-      kind: ReplyKind.Jobs,
-      jobs,
-      single: false,
-    }
   }
 
   async setStatus(id: string, status: ApplicationStatus): Promise<BotReply> {

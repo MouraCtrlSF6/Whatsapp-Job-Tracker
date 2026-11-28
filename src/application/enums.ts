@@ -21,6 +21,7 @@ enum ConversationCommand {
   HelpAlias = 'ajuda',
   Verify = 'verificar',
   List = 'listar',
+  Count = 'contar',
   Apply = 'aplicar',
   Approve = 'aprovar',
   Reject = 'rejeitar',

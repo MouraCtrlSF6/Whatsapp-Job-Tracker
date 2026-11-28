@@ -48,6 +48,8 @@ class Conversation implements ConversationInput {
         return this.dependencies.commands.verify(argument)
       case ConversationCommand.List:
         return this.dependencies.commands.list(argument)
+      case ConversationCommand.Count:
+        return this.dependencies.commands.count(argument)
       case ConversationCommand.Apply:
         return this.dependencies.commands.setStatus(
           argument,

@@ -99,6 +99,7 @@ interface ConversationInput {
 interface DirectJobCommands {
   verify(id: string): Promise<BotReply>
   list(status: string): Promise<BotReply>
+  count(status: string): Promise<BotReply>
   setStatus(id: string, status: ApplicationStatus): Promise<BotReply>
 }
 

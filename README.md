@@ -284,6 +284,7 @@ Os comandos abaixo são processados diretamente, sem chamadas ao agente. Use o p
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `verificar ID`    | Busca uma vaga pelo ID exato e apresenta todos os seus campos                                                                  |
 | `listar [STATUS]` | Lista todas as vagas e sua contagem, sem limite de 40; filtra pelo status opcional, ignorando caixa e espaços nas extremidades |
+| `contar [STATUS]` | Retorna somente a contagem de vagas, com o mesmo filtro opcional de `listar`                                                   |
 | `aplicar ID`      | Prepara a mudança para ✨ APLICADO                                                                                             |
 | `aprovar ID`      | Prepara a mudança para 🎉 POSITIVA                                                                                             |
 | `rejeitar ID`     | Prepara a mudança para 🤡 NEGATIVA                                                                                             |
