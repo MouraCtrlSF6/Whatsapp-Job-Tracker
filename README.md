@@ -321,7 +321,7 @@ Outras proteções e limites:
 
 Use **uma instância por banco e diretório de sessão**. O banco possui lock de processo; não compartilhe SQLite por sistema de arquivos de rede. Locks de processos encerrados podem ser recuperados no mesmo computador. Antes de remover um lock vindo de outro host, confirme que a instância original está parada.
 
-Não há deploy configurado. Para hospedar, use Node compatível, execute o build, forneça variáveis por secrets do provedor e mantenha armazenamento persistente para banco e sessão. Pare a instância local antes de transferir os dados e copie-os com o processo desligado. Execute uma única réplica.
+Há um bootstrap de VPS e um [guia de hospedagem no Lightsail](deploy/README.md). A preparação instala o ambiente e deixa o serviço parado e desabilitado; a publicação do bot, as credenciais e a migração dos dados são etapas posteriores. Mantenha armazenamento persistente para banco e sessão. Pare a instância local antes de transferir os dados e copie-os com o processo desligado. Execute uma única réplica.
 
 Se a sessão for encerrada pelo WhatsApp, pare o bot, confira o vínculo em Aparelhos conectados e mova o diretório de autenticação para um backup protegido antes de vincular novamente. Preserve o banco e suas pendências.
 
