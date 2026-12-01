@@ -108,3 +108,12 @@ systemctl is-enabled tracker.service
 ```
 
 Antes da instalação da aplicação, os últimos comandos devem retornar `inactive` e `disabled` (seus códigos de saída são diferentes de zero nesse estado). Validações do ambiente não comprovam acesso real à OpenAI, Sheets ou WhatsApp. O disco persiste entre reinícios e paradas, mas excluir a VPS pode excluir os dados: mantenha backups consistentes antes de operações destrutivas.
+
+## Formato do acompanhamento após a unificação
+
+Esta versão usa a aba única `CandidaturasV2` por padrão. Configure
+`GOOGLE_APPLICATIONS_SHEET_NAME` no arquivo de ambiente do serviço. O runtime não
+usa `GOOGLE_OPPORTUNITIES_SHEET_NAME` nem `GOOGLE_SHEET_NAME`. Antes de ativar,
+converta as duas abas anteriores seguindo [a migração no README](../README.md#preparar-ou-migrar-as-abas),
+com bot parado, backup e simulação. Resolva propostas ou migrações versão 1 pendentes
+no código anterior. A preparação da VPS não executa essa conversão.

@@ -2,40 +2,37 @@
 
 ## Estrutura e arquitetura
 
-Este projeto é um rastreador pessoal de candidaturas pelo WhatsApp, em Node.js e TypeScript. `src/domain/` contém regras independentes de frameworks; `src/application/` contém casos de uso e portas; `src/adapters/` implementa WhatsApp, OpenAI, Sheets, SQLite, leitura de links e apresentação. `src/bootstrap/` e `src/main.ts` configuram e compõem o sistema. Testes ficam em `tests/`; ferramentas de estilo, em `tooling/`.
+Rastreador pessoal de candidaturas em Node.js e TypeScript. Organização atual:
 
-Preserve dependências voltadas para dentro: domínio não depende da aplicação; o núcleo não importa SDKs, adaptadores, ambiente ou I/O. Injete relógio, geração de códigos e persistência pelas portas existentes. Consulte o `README.md` para configuração e operação.
+- `src/domain/`: agregados de candidaturas completas e propostas; factories, objetos de valor e contratos de repository.
+- `src/application/`: handlers, DTOs somente de leitura, mappers, enums, comandos e apresentação.
+- `src/infrastructure/`: serviços externos, repositories de Sheets/SQLite e migrações.
+- `src/shared-kernel/contracts/`, `constants/` e `enums/`: contratos, constantes e enums compartilhados sem I/O; demais arquivos de `shared-kernel` mantêm configuração, implementações técnicas e comandos auxiliares.
+- `src/api/main.ts` e `src/api/configuration/`: inicialização e composição.
+- `tests/` e `tooling/`: testes e ferramentas de estilo.
 
-## Comandos de desenvolvimento
+Preserve o núcleo sem SDKs, implementações técnicas ou I/O. Domínio e aplicação podem consumir os agrupamentos puros de `shared-kernel`. A aplicação também pode importar exclusivamente tipos dos contratos locais de integração, conforme as exceções explícitas nos testes de arquitetura. Injete colaboradores individualmente. Handlers estendem contratos abstratos baseados em `IHandler` e expõem apenas `handle`. Consulte as skills locais [project-architecture](.agents/skills/project-architecture/SKILL.md) e [project-code-style](.agents/skills/project-code-style/SKILL.md) antes de alterar essas convenções.
 
-Use Node.js >=22.16 e npm. A versão de referência está em `.node-version`.
+## Desenvolvimento e estilo
 
-- `npm ci`: instala dependências do lockfile.
-- `npm run dev`: executa com reinício automático.
-- `npm run build` e `npm start`: compilam e executam `dist/`.
-- `npm run typecheck`, `npm run lint` e `npm run format:check`: verificam tipos e estilo.
-- `npm test` ou `npm run test:watch`: executam Vitest.
-- `npm run check`: reúne verificações, testes e build.
-- `npm run format`: aplica Prettier seguido das correções de estilo do ESLint.
+Use Node.js >=22.16; referência em `.node-version`. Execute `npm ci`, desenvolva com `npm run dev` e compile com `npm run build`; `npm start` executa `dist/`. Preserve o lockfile e sincronize comandos com `package.json` e `README.md`.
 
-Mantenha comandos sincronizados com `package.json` e `README.md`. Preserve `package-lock.json`.
+Use dois espaços, aspas simples, sem ponto e vírgula, chaves expandidas e linhas em branco entre declarações e após blocos. Objetos/interfaces com múltiplas propriedades e chamadas com mais de dois argumentos devem distribuir os itens em linhas próprias. Mantenha imports no início, exports no final, arquivos em `kebab-case` e propriedades privadas com `_`. Prefira `const`, enums e early returns; não use `var`. Preserve contratos externos e comentários de segurança.
 
-## Estilo e nomenclatura
-
-Siga a skill local `project-code-style` e as configurações existentes: dois espaços, aspas simples, sem ponto e vírgula, blocos expandidos e linhas em branco após declarações e blocos. Use uma propriedade por linha em objetos/interfaces com múltiplas propriedades e um argumento por linha em chamadas com mais de dois argumentos.
-
-Mantenha imports no início e exports no final, preservando inicialização e nomes públicos. Prefira `const`, enums e early returns; não use `var`. Preserve strings externas e comentários de segurança. Use a rotina compartilhada de formatação: Prettier sozinho não aplica todas as regras. Arquivos TypeScript usam nomes descritivos em `kebab-case`.
+`npm run format` aplica Prettier e correções do ESLint; Prettier sozinho não reproduz todas as convenções.
 
 ## Testes e validações
 
-Use `*.test.ts`; testes das ferramentas usam `*.test.mjs`. Não há limiar de cobertura. Teste o núcleo com portas em memória, sem SDKs ou banco. Adaptadores podem usar SQLite temporário e APIs simuladas. Nunca envie mensagens nem altere planilhas reais nos testes.
+Use Vitest com `*.test.ts` ou `*.test.mjs` para ferramentas. Execute `npm test`, `npm run test:watch` ou `npm run check` para tipos, lint, formatação, testes e build. Verificações individuais: `typecheck`, `lint` e `format:check`. Não há limiar de cobertura.
 
-Cubra entradas inválidas, expiração, deduplicação, falhas externas e gravações incertas. Preserve testes de arquitetura contra dependências externas e ciclos. Registre verificações executadas e limitações; integração simulada não comprova acesso real aos serviços.
+Teste regras com portas em memória e adaptadores com APIs simuladas/SQLite temporário. Nunca envie mensagens nem altere planilhas reais nos testes. Cubra autorização, expiração, deduplicação, falhas parciais e reconciliação; preserve testes de dependências e ciclos. Informe resultados e limitações sem confundir simulação com validação real.
 
 ## Commits e pull requests
 
-Não há histórico Git disponível para inferir convenções. Use assuntos imperativos e commits focados, como `Adiciona consulta por status`. Descreva comportamento, validações, issues relacionadas e mudanças de configuração nos PRs. Inclua imagens quando houver mudança visual.
+O histórico usa tipo, escopo opcional, Gitmoji e descrição, por exemplo `feat(commands):✨ Adiciona contagem por status`. Faça commits coesos; PRs devem explicar comportamento, validações, configuração e issues relacionadas.
 
-## Segurança e configuração
+## Segurança e dados
 
-Não versione nem registre segredos, sessões ou mensagens pessoais. Preserve `.env.example` e exclusões de `.gitignore`. Exija remetente autorizado e código atual antes de gravar; modelos só consultam ou preparam propostas. Trate páginas e células como dados não confiáveis, preserve proteções SSRF e use Sheets `RAW`, alterando apenas células necessárias. Reconcilie gravações incertas antes de qualquer repetição.
+Não versione nem registre segredos, sessões ou mensagens. Preserve `.env.example`, `.gitignore`, autorização, códigos atuais e proteções SSRF. Modelos só consultam ou preparam propostas. Use Sheets `RAW`, IDs internos estáveis e atualização apenas das células alteradas.
+
+Persista a intenção antes de gravar; reconcilie resultados incertos sem repetição automática. O acompanhamento usa somente `JobApplication` com `Opportunity` imutável e `IJobApplicationRepository`; não recrie a raiz de oportunidades. Propostas usam `change` singular e payload SQLite versão 2. Migrações convertem as duas abas anteriores, preservam `APPLICATION_ID` e exigem bot parado, backup confirmado, simulação e execução explícita; preserve o diário SQLite. Múltiplos autorizados compartilham histórico e pendência. Não execute migrações reais como parte de uma refatoração.
