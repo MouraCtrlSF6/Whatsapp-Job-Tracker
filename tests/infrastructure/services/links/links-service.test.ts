@@ -1,17 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { SearchFallbackLinkReader } from '../../src/adapters/links/search-fallback-link-reader.js'
+import { LinksService } from '../../../../src/infrastructure/services/links/links-service.js'
 
-import { SafeLinkReader } from '../../src/adapters/links/safe-link-reader.js'
+import { SafeLinkReader } from '../../../../src/infrastructure/services/links/safe-link-reader.js'
 
 import {
   LinkReadError,
   LinkReadFailure,
-} from '../../src/adapters/links/link-read-error.js'
+} from '../../../../src/infrastructure/services/links/link-read-error.js'
 
-import { BusinessError } from '../../src/domain/errors.js'
+import { BusinessError } from '../../../../src/domain/errors.js'
 
-import { LinkReadMethod } from '../../src/application/enums.js'
+import { LinkReadMethod } from '../../../../src/application/enums/link-read-method.js'
 
 const link = 'https://example.org/jobs/42?source=test'
 
@@ -40,11 +40,11 @@ function setup() {
     })),
   }
 
-  const reader = new SearchFallbackLinkReader({
+  const reader = new LinksService(
     direct,
     search,
-    clock: { now: () => now },
-  })
+    { now: () => now }
+  )
 
   return {
     direct,
@@ -60,20 +60,17 @@ describe('leitura direta com alternativa de busca', () => {
   it('não busca quando o HTML é lido, mesmo que tenha pouco conteúdo', async () => {
     const search = { read: vi.fn() }
 
-    const direct = new SafeLinkReader({
-      resolve: dns,
-      fetch: async () => ({
-        status: 200,
-        body: '<body>Carregando...</body>',
-        contentType: 'text/html',
-      }),
-    })
+    const direct = new SafeLinkReader(dns, async () => ({
+      status: 200,
+      body: '<body>Carregando...</body>',
+      contentType: 'text/html',
+    }))
 
-    const reader = new SearchFallbackLinkReader({
+    const reader = new LinksService(
       direct,
       search,
-      clock: { now: () => 0 },
-    })
+      { now: () => 0 }
+    )
 
     expect(await reader.read(link)).toMatchObject({
       method: LinkReadMethod.Direct,
@@ -86,14 +83,11 @@ describe('leitura direta com alternativa de busca', () => {
     async (status) => {
       const { reader, search, direct } = setup()
 
-      const actual = new SafeLinkReader({
-        resolve: dns,
-        fetch: async () => ({
-          status,
-          body: '',
-          contentType: 'text/plain',
-        }),
-      })
+      const actual = new SafeLinkReader(dns, async () => ({
+        status,
+        body: '',
+        contentType: 'text/plain',
+      }))
 
       direct.read.mockImplementation(() => actual.read(link) as Promise<never>)
       expect(await reader.read(link)).toMatchObject({
@@ -106,14 +100,11 @@ describe('leitura direta com alternativa de busca', () => {
   it.each([401, 404, 410])('não busca após HTTP %s', async (status) => {
     const { reader, search, direct } = setup()
 
-    const actual = new SafeLinkReader({
-      resolve: dns,
-      fetch: async () => ({
-        status,
-        body: '',
-        contentType: 'text/html',
-      }),
-    })
+    const actual = new SafeLinkReader(dns, async () => ({
+      status,
+      body: '',
+      contentType: 'text/html',
+    }))
 
     direct.read.mockImplementation(() => actual.read(link) as Promise<never>)
     await expect(reader.read(link)).rejects.toThrow(`HTTP ${status}`)
@@ -125,11 +116,8 @@ describe('leitura direta com alternativa de busca', () => {
     async (code) => {
       const { reader, search, direct } = setup()
 
-      const actual = new SafeLinkReader({
-        resolve: dns,
-        fetch: async () => {
-          throw Object.assign(new Error('secret'), { code })
-        },
+      const actual = new SafeLinkReader(dns, async () => {
+        throw Object.assign(new Error('secret'), { code })
       })
 
       direct.read.mockImplementation(() => actual.read(link) as Promise<never>)
@@ -145,11 +133,8 @@ describe('leitura direta com alternativa de busca', () => {
   ])('não busca após erro de certificado %s', async (code) => {
     const { reader, search, direct } = setup()
 
-    const actual = new SafeLinkReader({
-      resolve: dns,
-      fetch: async () => {
-        throw Object.assign(new Error('secret'), { code })
-      },
+    const actual = new SafeLinkReader(dns, async () => {
+      throw Object.assign(new Error('secret'), { code })
     })
 
     direct.read.mockImplementation(() => actual.read(link) as Promise<never>)
@@ -181,14 +166,13 @@ describe('leitura direta com alternativa de busca', () => {
       contentType: '',
     }))
 
-    const reader = new SearchFallbackLinkReader({
-      direct: new SafeLinkReader({
-        resolve: dns,
-        fetch: fetcher,
-      }),
+    const reader = new LinksService(
+      new SafeLinkReader(dns, fetcher),
       search,
-      clock: { now: () => 0 },
-    })
+      {
+        now: () => 0,
+      }
+    )
 
     for (const url of ['http://127.0.0.1/', 'http://localhost/', link]) {
       await expect(reader.read(url)).rejects.toThrow()
