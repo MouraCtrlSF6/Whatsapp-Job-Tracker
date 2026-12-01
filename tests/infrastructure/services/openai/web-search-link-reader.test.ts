@@ -4,11 +4,11 @@ import {
   WebSearchLinkReader,
   SearchOutcome,
   type SearchClient,
-} from '../../src/adapters/openai/web-search-link-reader.js'
+} from '../../../../src/infrastructure/services/openai/web-search-link-reader.js'
 
-import { LinkReadMethod } from '../../src/application/enums.js'
+import { LinkReadMethod } from '../../../../src/application/enums/link-read-method.js'
 
-import { searchResponse } from '../support/search-response.js'
+import { searchResponse } from '../../../support/search-response.js'
 
 const link = 'https://example.org/jobs/42?source=test'
 
@@ -21,18 +21,18 @@ function setup() {
 
   const report = vi.fn()
 
-  const reader = new WebSearchLinkReader({
+  const reader = new WebSearchLinkReader(
     client,
-    model: 'configured-model',
-    clock: { now: () => 100 },
+    'configured-model',
+    { now: () => 100 },
     report,
-    resolve: async () => [
+    async () => [
       {
         address: '93.184.216.34',
         family: 4,
       },
     ],
-  })
+  )
 
   return {
     reader,

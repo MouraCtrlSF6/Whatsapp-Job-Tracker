@@ -1,4 +1,4 @@
-import type { SearchResponse } from '../../src/adapters/openai/web-search-link-reader.js'
+import type { SearchResponse } from '../../src/infrastructure/services/openai/web-search-link-reader.js'
 
 function searchResponse(
   link: string,

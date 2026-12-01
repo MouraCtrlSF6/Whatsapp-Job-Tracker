@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { searchResponsesClient } from '../../src/adapters/openai/web-search-link-reader.js'
+import { searchResponsesClient } from '../../../../src/infrastructure/services/openai/web-search-link-reader.js'
 
-import { searchResponse } from '../support/search-response.js'
+import { searchResponse } from '../../../support/search-response.js'
 
 const mocks = vi.hoisted(() => ({
   construct: vi.fn(),
