@@ -2,16 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import qrcode from 'qrcode-terminal'
 
-import {
-  BaileysClient,
-  splitReply,
-} from '../../src/adapters/whatsapp/baileys-client.js'
+import { WhatsAppService } from '../../../../src/infrastructure/services/whatsapp/whatsapp-service.js'
+import { splitReply } from '../../../../src/infrastructure/services/whatsapp/adapters/reply-chunks.js'
 
-import type { IncomingMessage } from '../../src/application/models.js'
+import type { IncomingMessageDto } from '../../../../src/application/dtos/incoming-message-dto.js'
 import {
   BOT_REPLY_PREFIX,
   WhatsAppMode,
-} from '../../src/adapters/whatsapp/whatsapp-settings.js'
+} from '../../../../src/infrastructure/services/whatsapp/whatsapp-settings.js'
 
 const mocks = vi.hoisted(() => {
   const handlers = new Map<string, (payload: unknown) => void>()
@@ -30,7 +28,8 @@ const mocks = vi.hoisted(() => {
     },
     ev: {
       on: vi.fn((name: string, handler: (payload: unknown) => void) =>
-        handlers.set(name, handler)),
+        handlers.set(name, handler),
+      ),
       removeAllListeners: vi.fn((name: string) => handlers.delete(name)),
     },
     signalRepository: {
@@ -66,9 +65,9 @@ const emit = (name: string, payload: unknown) =>
   mocks.handlers.get(name)?.(payload)
 
 describe('ciclo de conexão WhatsApp', () => {
-  let client: BaileysClient
+  let client: WhatsAppService
 
-  const receive = vi.fn<(message: IncomingMessage) => Promise<void>>(
+  const receive = vi.fn<(message: IncomingMessageDto) => Promise<void>>(
     async () => {},
   )
 
@@ -78,7 +77,7 @@ describe('ciclo de conexão WhatsApp', () => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     mocks.handlers.clear()
-    client = new BaileysClient({
+    client = new WhatsAppService({
       authDirectory: 'test-auth',
       authorizedPhones: ['5511999999999'],
       mode: WhatsAppMode.Private,
@@ -149,7 +148,8 @@ describe('ciclo de conexão WhatsApp', () => {
     mocks.socket.signalRepository.lidMapping.getPNForLID.mockImplementationOnce(
       async () =>
         new Promise((resolve) =>
-          setTimeout(() => resolve('5511999999999@s.whatsapp.net'), 100)),
+          setTimeout(() => resolve('5511999999999@s.whatsapp.net'), 100),
+        ),
     )
     emit('messages.upsert', {
       type: 'append',
@@ -183,7 +183,7 @@ describe('ciclo de conexão WhatsApp', () => {
   })
 
   it('aceita comandos próprios ao vivo, ignora histórico e não processa suas respostas', async () => {
-    client = new BaileysClient({
+    client = new WhatsAppService({
       authDirectory: 'test-auth',
       authorizedPhones: ['5511999999999'],
       mode: WhatsAppMode.Self,
@@ -249,7 +249,7 @@ describe('ciclo de conexão WhatsApp', () => {
   })
 
   it('filtra grupos no socket e orienta o uso do prefixo nas confirmações', async () => {
-    client = new BaileysClient({
+    client = new WhatsAppService({
       authDirectory: 'test-auth',
       authorizedPhones: ['5511999999999'],
       mode: WhatsAppMode.Group,

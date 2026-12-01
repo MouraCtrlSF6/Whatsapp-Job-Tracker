@@ -5,12 +5,12 @@ import type { WAMessage } from 'baileys'
 import {
   authorizeIncoming,
   type Authorization,
-} from '../../src/adapters/whatsapp/authorize-incoming.js'
+} from '../../../../src/infrastructure/services/whatsapp/authorize-incoming.js'
 
 import {
   BOT_REPLY_PREFIX,
   WhatsAppMode,
-} from '../../src/adapters/whatsapp/whatsapp-settings.js'
+} from '../../../../src/infrastructure/services/whatsapp/whatsapp-settings.js'
 
 const owner = '5511999999999'
 

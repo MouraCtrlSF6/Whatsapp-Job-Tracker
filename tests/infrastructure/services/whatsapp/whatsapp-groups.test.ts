@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { listGroups } from '../../src/adapters/whatsapp/list-groups.js'
+import { WhatsAppService } from '../../../../src/infrastructure/services/whatsapp/whatsapp-service.js'
 
 const mocks = vi.hoisted(() => {
   const handlers = new Map<string, (payload: unknown) => void>()
@@ -16,7 +16,8 @@ const mocks = vi.hoisted(() => {
   const socket = {
     ev: {
       on: vi.fn((name: string, handler: (payload: unknown) => void) =>
-        handlers.set(name, handler)),
+        handlers.set(name, handler),
+      ),
     },
     groupFetchAllParticipating: vi.fn(async () => ({
       '123@g.us': {
@@ -37,7 +38,8 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('baileys', () => ({
+vi.mock('baileys', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('baileys')>()),
   default: mocks.makeSocket,
   useMultiFileAuthState: vi.fn(async () => ({
     state: mocks.state,
@@ -59,7 +61,7 @@ describe('consulta de IDs de grupos', () => {
   })
 
   it('reutiliza a identidade vinculada mesmo com registered=false e consulta sem enviar mensagens', async () => {
-    const listing = listGroups('test-auth')
+    const listing = WhatsAppService.listGroups('test-auth')
 
     await vi.advanceTimersByTimeAsync(0)
     mocks.handlers.get('creds.update')?.({})
@@ -78,7 +80,7 @@ describe('consulta de IDs de grupos', () => {
 
   it('exige sessão já vinculada sem abrir uma nova conexão', async () => {
     mocks.state.creds.me = undefined
-    await expect(listGroups('test-auth')).rejects.toThrow(
+    await expect(WhatsAppService.listGroups('test-auth')).rejects.toThrow(
       'Vincule seu WhatsApp primeiro',
     )
     expect(mocks.makeSocket).not.toHaveBeenCalled()
@@ -89,7 +91,7 @@ describe('consulta de IDs de grupos', () => {
       new Error('external secret'),
     )
 
-    const listing = listGroups('test-auth')
+    const listing = WhatsAppService.listGroups('test-auth')
 
     const rejection = expect(listing).rejects.toThrow(
       'Não foi possível consultar os grupos.',
@@ -102,7 +104,7 @@ describe('consulta de IDs de grupos', () => {
   })
 
   it('limita o tempo de conexão e libera os recursos', async () => {
-    const listing = listGroups('test-auth')
+    const listing = WhatsAppService.listGroups('test-auth')
 
     const rejection = expect(listing).rejects.toThrow('Tempo esgotado')
 
@@ -114,7 +116,7 @@ describe('consulta de IDs de grupos', () => {
   it('não ignora falhas na persistência das credenciais', async () => {
     mocks.save.mockRejectedValueOnce(new Error('private key'))
 
-    const listing = listGroups('test-auth')
+    const listing = WhatsAppService.listGroups('test-auth')
 
     const rejection = expect(listing).rejects.toThrow(
       'Falha ao salvar a sessão',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WAMessage } from 'baileys'
-import { authorizeIncoming } from '../../src/adapters/whatsapp/authorize-incoming.js'
-import { WhatsAppMode } from '../../src/adapters/whatsapp/whatsapp-settings.js'
+import { authorizeIncoming } from '../../../../src/infrastructure/services/whatsapp/authorize-incoming.js'
+import { WhatsAppMode } from '../../../../src/infrastructure/services/whatsapp/whatsapp-settings.js'
 
 const phone = '5511999999999'
 
