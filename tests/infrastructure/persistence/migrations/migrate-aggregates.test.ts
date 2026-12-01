@@ -333,10 +333,10 @@ describe('conversão integrada com Sheets simulado e diário SQLite', () => {
         'app',
         job.id,
         job.title,
-        job.region,
+        '⚽ Brasil',
         job.company,
-        job.consultancy,
-        job.status,
+        'NÃO',
+        '🚨 PENDENTE',
         job.link,
       ])
       expect(service.tables.get('Oportunidades')).toEqual(

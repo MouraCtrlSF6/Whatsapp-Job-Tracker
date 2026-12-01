@@ -7,6 +7,8 @@ import {
   applicationToRow,
 } from '../../repositories/sheets/adapters/application-row.js'
 import { JobApplicationFactory } from '../../../domain/job-applications/factories/job-application-factory.js'
+import { normalizeApplicationHeaders } from '../../repositories/sheets/adapters/application-headers.js'
+import { normalizeApplicationCells } from '../../repositories/sheets/adapters/application-cell.js'
 
 class SheetsMigrationDestination implements MigrationDestination {
   constructor(
@@ -18,8 +20,6 @@ class SheetsMigrationDestination implements MigrationDestination {
     const titles = await this._service.titles()
 
     await this.validateTable(
-      this._applicationsTitle,
-      APPLICATION_HEADERS,
       plan.entries.map((entry) =>
         applicationToRow(JobApplicationFactory.rehydrate(entry.application)),
       ),
@@ -28,33 +28,43 @@ class SheetsMigrationDestination implements MigrationDestination {
   }
 
   async initialize(): Promise<void> {
+    const titles = await this._service.titles()
+
+    if (titles.includes(this._applicationsTitle)) {
+      const rows = await this._service.values(this.range)
+
+      if (rows.length > 0) {
+        normalizeApplicationHeaders(rows[0]!)
+
+        return
+      }
+    }
+
     await this._service.ensureSheet(
       this._applicationsTitle,
       APPLICATION_HEADERS,
     )
   }
 
+  private get range(): string {
+    return `'${this._applicationsTitle.replace(/'/g, "''")}'`
+  }
+
   private async validateTable(
-    title: string,
-    headers: readonly string[],
     expected: readonly string[][],
     titles: readonly string[],
   ): Promise<void> {
-    if (!titles.includes(title)) {
+    if (!titles.includes(this._applicationsTitle)) {
       return
     }
 
-    const rows = await this._service.values(`'${title.replace(/'/g, "''")}'`)
+    const rows = await this._service.values(this.range)
 
     if (rows.length === 0) {
       return
     }
 
-    if (JSON.stringify(rows[0]) !== JSON.stringify(headers)) {
-      throw new BusinessError(
-        'A aba de destino possui cabeçalhos incompatíveis.',
-      )
-    }
+    normalizeApplicationHeaders(rows[0]!)
 
     this.validateRows(rows.slice(1), expected)
   }
@@ -77,13 +87,23 @@ class SheetsMigrationDestination implements MigrationDestination {
 
     const expected = remaining.get(String(row[0]))
 
-    if (!expected || JSON.stringify(row) !== JSON.stringify(expected)) {
+    if (!expected || !this.equivalentRow(row, expected)) {
       throw new BusinessError(
         'O destino contém registros incompatíveis com o mapeamento da migração.',
       )
     }
 
     remaining.delete(expected[0])
+  }
+
+  private equivalentRow(
+    row: readonly unknown[],
+    expected: readonly string[],
+  ): boolean {
+    return (
+      JSON.stringify(normalizeApplicationCells(row)) ===
+      JSON.stringify(normalizeApplicationCells(expected))
+    )
   }
 }
 
