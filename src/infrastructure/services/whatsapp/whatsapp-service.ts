@@ -213,12 +213,7 @@ class WhatsAppService extends IWhatsAppService {
       throw new Error('WhatsApp desconectado.')
     }
 
-    const reply =
-      this._options.mode === WhatsAppMode.Group
-        ? `${text}\n\nNo grupo, use !tracker antes dos comandos.`
-        : text
-
-    for (const chunk of splitReply(reply, 3500 - BOT_REPLY_PREFIX.length)) {
+    for (const chunk of splitReply(text, 3500 - BOT_REPLY_PREFIX.length)) {
       await this._socket.sendMessage(destination, {
         text: `${BOT_REPLY_PREFIX}${chunk}`,
       })
