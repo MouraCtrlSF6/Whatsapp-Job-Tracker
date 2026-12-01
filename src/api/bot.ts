@@ -4,6 +4,7 @@ import { IWhatsAppService } from '../infrastructure/services/whatsapp/iwhatsapp-
 import { loadConfiguration } from '../shared-kernel/config.js'
 import { acquireProcessLock } from '../shared-kernel/process-lock.js'
 import { DependencyInjection } from './configuration/dependency-injection.js'
+import { BusinessError } from '../domain/errors.js'
 
 class Bot {
   private _dependencyInjection?: DependencyInjection
@@ -35,11 +36,16 @@ class Bot {
     try {
       this._dependencyInjection = new DependencyInjection(configuration)
       await this.startRuntime()
-    } catch {
+    } catch (error) {
       this.releaseResources()
+
+      if (error instanceof BusinessError) {
+        throw error
+      }
 
       throw new Error(
         'Falha ao iniciar. Confira credenciais, acesso ao Sheets, cabeçalhos e configuração.',
+        { cause: error },
       )
     }
   }

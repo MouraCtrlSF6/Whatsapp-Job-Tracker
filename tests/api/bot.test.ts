@@ -1,3 +1,4 @@
+import { BusinessError } from '../../src/domain/errors.js'
 import { Bot } from '../../src/api/bot.js'
 import * as configuration from '../../src/shared-kernel/config.js'
 import * as processLock from '../../src/shared-kernel/process-lock.js'
@@ -189,6 +190,25 @@ describe('Bot', () => {
       await bot.start()
 
       await expect(bot.stop()).rejects.toThrow('falha ao encerrar')
+      expect(unlock).toHaveBeenCalledTimes(1)
+    })
+
+    it('informa a falha de validação da planilha sem conectar e libera o lock', async () => {
+      const unlock = vi.fn()
+
+      vi.spyOn(processLock, 'acquireProcessLock').mockReturnValue(unlock)
+
+      const start = vi
+        .spyOn(WhatsAppService.prototype, 'start')
+        .mockResolvedValue()
+
+      const error = new BusinessError(
+        'IDs ausentes nas linhas 5, 14, 38 da aba Painel.',
+      )
+
+      injectedSheets.values.mockRejectedValueOnce(error)
+      await expect(new Bot().start()).rejects.toBe(error)
+      expect(start).not.toHaveBeenCalled()
       expect(unlock).toHaveBeenCalledTimes(1)
     })
 
