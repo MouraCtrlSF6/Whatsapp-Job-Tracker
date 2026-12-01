@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { SheetTable } from '../../../../src/infrastructure/repositories/sheets/sheet-table.js'
+import { MemorySpreadsheets } from '../../../support/memory-spreadsheets.js'
+
+function setup() {
+  const service = new MemorySpreadsheets()
+
+  service.tables.set("Lucas' vagas", [
+    ['ID', 'STATUS'],
+    ['one', 'Pendente'],
+    ['two', 'Pendente'],
+  ])
+
+  return {
+    service,
+    table: new SheetTable(
+      service,
+      "Lucas' vagas",
+      ['ID', 'STATUS']
+    ),
+  }
+}
+
+describe('SheetTable', () => {
+  it('relocaliza por ID depois de reordenar e altera somente a célula modificada', async () => {
+    const { service, table } = setup()
+
+    service.tables
+      .get("Lucas' vagas")!
+      .splice(
+        1,
+        2,
+        ['two', 'Pendente'],
+        ['one', 'Pendente']
+      )
+
+    await table.save('one', ['one', 'Aplicado'])
+
+    expect(service.update).toHaveBeenCalledWith([
+      {
+        range: "'Lucas'' vagas'!B3",
+        values: [['Aplicado']],
+      },
+    ])
+    expect(service.append).not.toHaveBeenCalled()
+  })
+
+  it('insere texto literal e produz zero alterações para um registro idêntico', async () => {
+    const { service, table } = setup()
+
+    await table.save('one', ['one', 'Pendente'])
+
+    expect(service.update).toHaveBeenCalledWith([])
+
+    await table.save('new', ['new', '=IMPORTXML("example")'])
+
+    expect(service.append).toHaveBeenCalledWith("'Lucas'' vagas'!A:B", [
+      ['new', '=IMPORTXML("example")'],
+    ])
+  })
+
+  it.each([
+    [['INVALID', 'STATUS']],
+    [
+      ['ID', 'STATUS'],
+      ['same', 'x'],
+      ['same', 'y'],
+    ],
+    [
+      ['ID', 'STATUS'],
+      ['one', 42],
+    ],
+  ])(
+    'recusa cabeçalhos, identidades ou tipos inválidos (%j)',
+    async (...rows) => {
+      const { service, table } = setup()
+
+      service.values.mockResolvedValueOnce(rows)
+
+      await expect(table.read()).rejects.toThrow()
+      expect(service.update).not.toHaveBeenCalled()
+      expect(service.append).not.toHaveBeenCalled()
+    },
+  )
+})
