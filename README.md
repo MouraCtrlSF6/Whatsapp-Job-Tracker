@@ -58,6 +58,27 @@ A aba ativa, configurada por `GOOGLE_APPLICATIONS_SHEET_NAME` (padrão
 APPLICATION_ID, EXTERNAL_ID, TITLE, REGION, COMPANY, CONSULTANCY, STATUS, LINK
 ```
 
+Também são aceitos os cabeçalhos em português, na mesma ordem:
+
+```text
+ID, ID EXTERNO, TÍTULO, REGIÃO, EMPRESA, CONSULTORIA, STATUS, LINK
+```
+
+Nessa estrutura de oito colunas, `ID` é a identidade interna da candidatura;
+`ID EXTERNO` é o identificador publicado pela empresa. Os adaptadores reconhecem
+cabeçalhos com variações de capitalização, espaços nas extremidades e Unicode
+equivalente, sem renomear as colunas. O formato antigo de sete colunas não é
+reinterpretado automaticamente.
+
+Regiões e status podem conter os emojis usados nas mensagens, como `⚽ Brasil`
+e `🚨 PENDENTE`; os valores simples continuam aceitos, assim como `Sim`/`SIM` e
+`Não`/`NÃO` na consultoria. Emojis desconhecidos ou contraditórios são rejeitados.
+O domínio mantém os valores canônicos. Novos registros e campos alterados usam
+emojis para região/status e caixa alta para status/consultoria. Células sem mudança
+de conteúdo preservam seu texto e sua formatação, mesmo com apresentação diferente.
+O destino da migração aceita essas representações sem reescrever cabeçalhos existentes;
+a criação explícita de uma aba continua usando os cabeçalhos em inglês.
+
 `APPLICATION_ID` é a identidade interna estável. `EXTERNAL_ID` é o identificador
 opcional publicado pela empresa e preserva zeros à esquerda. Instalações novas
 podem criar essa aba vazia com os cabeçalhos acima. O preflight não cria abas nem
@@ -98,6 +119,18 @@ Regiões: `Brasil`, `América do Norte`, `EMEA`. Consultoria: `Sim` ou `Não`. S
 
 Execute `npm run dev` e escaneie o QR em **Aparelhos conectados**. O bot valida a planilha antes de conectar.
 
+`Bot iniciado` confirma a inicialização da aplicação. Aguarde `WhatsApp conectado`
+para confirmar a conexão. Se houver interrupção, o aviso informa o código, uma
+descrição do motivo e o intervalo até a próxima tentativa. Esses avisos não incluem
+o conteúdo do erro retornado pelo provedor, mensagens ou credenciais.
+
+Antes de abrir o socket, o serviço consulta a revisão do cliente recomendada na
+referência pública do Baileys, com timeout de 10 segundos. A revisão é informada
+no terminal. Se a consulta falhar ou retornar um formato inválido, há um aviso
+explícito e o serviço usa a versão incluída na biblioteca. A sessão existente é
+reutilizada. O código 405 pode indicar que a revisão anunciada foi recusada;
+a confirmação da recuperação é a mensagem `WhatsApp conectado`.
+
 - **`self`:** use sua conta na conversa “Você”; inclua seu número entre os autorizados.
 - **`private`:** vincule uma conta separada e converse com ela pelo número autorizado.
 - **`group`:** configure um grupo específico. Com sessão vinculada e bot parado, `npm run whatsapp:groups` lista os IDs. Use `!tracker` antes de cada pedido ou mencione a conta vinculada pelo seletor do WhatsApp.
@@ -120,6 +153,13 @@ Exemplos abaixo usam o prefixo obrigatório para comandos em grupo; em `self` e 
 | `!tracker reconciliar`                                       | Conferir gravação incerta sem repeti-la         |
 | `!tracker encerrar ABCDEF`                                   | Liberar pendência após revisão manual orientada |
 | `!tracker help`                                              | Exibir ajuda                                    |
+
+As listagens mostram **ID interno** (coluna `ID`/`APPLICATION_ID`) e **ID externo**
+(coluna `ID EXTERNO`/`EXTERNAL_ID`) separadamente. Se o identificador da empresa
+estiver vazio, aparece `ID externo: (não informado)`; a identidade interna continua
+visível. Os comandos `verificar`, `aplicar`, `aprovar` e `rejeitar` continuam usando
+exclusivamente o ID externo. Para selecionar por ID interno, use a conversa com o
+assistente, que consulta os registros antes de preparar alterações.
 
 Responder `sim` não confirma. Correções geram novo código. Se uma escrita ficar incerta, use `reconciliar`; se necessário, confira a planilha e envie `cancelar` para obter o código de encerramento. Encerrar não desfaz a operação nem comprova sucesso ou falha.
 
