@@ -91,7 +91,7 @@ async function main() {
     const formatted = await formatSource(
       path,
       original,
-      eslint,
+      eslint
     )
 
     if (formatted === original) {

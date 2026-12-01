@@ -40,7 +40,7 @@ const multilineArguments = {
         requireNewline(
           context,
           preceding,
-          first,
+          first
         )
       }
 
@@ -49,7 +49,7 @@ const multilineArguments = {
       requireNewline(
         context,
         source.getTokenBefore(closing),
-        closing,
+        closing
       )
     }
 
