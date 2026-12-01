@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
-import { TextPresenter } from '../../src/adapters/presentation/text-presenter.js'
+import { TextPresenter } from '../../../../src/application/adapters/presentation/text-presenter.js'
 
 import {
   ProposalKind,
   ProposalState,
-  ReplyKind,
-} from '../../src/application/enums.js'
+} from '../../../../src/domain/change-proposals/proposal-values.js'
+import { ReplyKind } from '../../../../src/application/enums/reply-kind.js'
 
+import { ApplicationStatus } from '../../../../src/domain/job-applications/application-status.js'
 import {
-  ApplicationStatus,
   Consultancy,
   JobRegion,
-} from '../../src/domain/job.js'
+} from '../../../../src/domain/job-applications/opportunity-values.js'
 
-import { job, record } from '../support/fakes.js'
+import { job, record } from '../../../support/fakes.js'
 
 describe('apresentação das vagas no WhatsApp', () => {
   const presenter = new TextPresenter()
