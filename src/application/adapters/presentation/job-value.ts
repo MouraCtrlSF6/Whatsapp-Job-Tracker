@@ -1,20 +1,10 @@
-import { ApplicationStatus } from '../../../domain/job-applications/application-status.js'
-import { JobRegion } from '../../../domain/job-applications/opportunity-values.js'
+import type { ApplicationStatus } from '../../../domain/job-applications/application-status.js'
+import type { JobRegion } from '../../../domain/job-applications/opportunity-values.js'
+import {
+  REGION_PREFIXES,
+  STATUS_PREFIXES,
+} from '../../../shared-kernel/constants/job-presentation-constants.js'
 import { JobField } from '../../../shared-kernel/enums/job-field.js'
-
-const REGION_PREFIXES: Record<JobRegion, string> = {
-  [JobRegion.Brazil]: '⚽',
-  [JobRegion.NorthAmerica]: '🍟',
-  [JobRegion.Emea]: '🥖',
-}
-
-const STATUS_PREFIXES: Record<ApplicationStatus, string> = {
-  [ApplicationStatus.Applied]: '✨',
-  [ApplicationStatus.Pending]: '🚨',
-  [ApplicationStatus.NotApplicable]: '🧐',
-  [ApplicationStatus.Rejected]: '🤡',
-  [ApplicationStatus.Offered]: '🎉',
-}
 
 const VALUE_FORMATTERS: Partial<Record<JobField, (value: string) => string>> = {
   [JobField.Region]: (value) =>
