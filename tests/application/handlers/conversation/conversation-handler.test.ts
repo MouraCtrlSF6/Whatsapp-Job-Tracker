@@ -92,7 +92,7 @@ describe('conversa e ferramentas', () => {
     ]
     expect(await conversation.handle('  VERIFICAR  00042  ')).toEqual({
       kind: ReplyKind.Jobs,
-      jobs: [job],
+      jobs: [record(job)],
       single: true,
     })
     await expect(conversation.handle('verificar 42')).rejects.toThrow(
@@ -132,7 +132,7 @@ describe('conversa e ferramentas', () => {
     expect(all.jobs).toHaveLength(46)
     expect(
       await conversation.handle('listar   nÃo Se ApLiCa   '),
-    ).toMatchObject({ jobs: [{ id: 'outro' }] })
+    ).toMatchObject({ jobs: [{ job: { id: 'outro' } }] })
     expect(await conversation.handle('listar aplicado')).toMatchObject({
       jobs: [],
     })
@@ -246,6 +246,36 @@ describe('conversa e ferramentas', () => {
     state.save(pending)
     await conversation.handle('Cadastre outra vaga')
     expect(reconcile.execute).toHaveBeenCalled()
+    expect(agent.answer).not.toHaveBeenCalled()
+  })
+})
+
+describe('listagem sem ID externo', () => {
+  it('transporta a identidade interna dos registros para a apresentação sem chamar o agente', async () => {
+    const { conversation, agent, jobs } = setup()
+
+    const current = {
+      ...record({
+        ...job,
+        id: '',
+      }),
+      applicationId: '00123',
+    }
+
+    jobs.snapshot.records = [current]
+
+    const reply = await conversation.handle('listar')
+
+    expect(reply).toMatchObject({
+      kind: ReplyKind.Jobs,
+      jobs: [
+        {
+          applicationId: '00123',
+          job: { id: '' },
+        },
+      ],
+    })
+    expect(jobs.writes).toBe(0)
     expect(agent.answer).not.toHaveBeenCalled()
   })
 })

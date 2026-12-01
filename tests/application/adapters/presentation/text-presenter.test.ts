@@ -23,11 +23,11 @@ describe('apresentação das vagas no WhatsApp', () => {
     expect(
       presenter.present({
         kind: ReplyKind.Jobs,
-        jobs: [job],
+        jobs: [record(job)],
         single: true,
       }),
     ).toBe(
-      `A vaga foi encontrada:\n\n- *Backend Engineer* — Empresa Exemplo\n- ID: 00042\n- Região: ⚽ Brasil\n- Consultoria: NÃO\n- Status: 🚨 PENDENTE\n- Link: https://example.org/jobs/42`,
+      `A vaga foi encontrada:\n\n- *Backend Engineer* — Empresa Exemplo\n- ID interno: ${record(job).applicationId}\n- ID externo: 00042\n- Região: ⚽ Brasil\n- Consultoria: NÃO\n- Status: 🚨 PENDENTE\n- Link: https://example.org/jobs/42`,
     )
   })
 
@@ -36,17 +36,17 @@ describe('apresentação das vagas no WhatsApp', () => {
       kind: ReplyKind.Jobs,
       single: false,
       jobs: [
-        job,
-        {
+        record(job),
+        record({
           ...job,
           id: '99',
-        },
+        }),
       ],
     })
 
     expect(reply).toMatch(/^Vagas encontradas: 2\n\n/)
-    expect(reply).toContain('- ID: 00042')
-    expect(reply).toContain('- ID: 99')
+    expect(reply).toContain('- ID externo: 00042')
+    expect(reply).toContain('- ID externo: 99')
     expect(
       presenter.present({
         kind: ReplyKind.Jobs,
@@ -155,5 +155,50 @@ describe('apresentação das vagas no WhatsApp', () => {
         text,
       }),
     ).toBe(text)
+  })
+})
+
+describe('identidades distintas na listagem', () => {
+  it('mostra o ID interno mesmo sem identificador externo e não mostra a ref técnica', () => {
+    const current = {
+      ...record({
+        ...job,
+        id: '',
+      }),
+      applicationId: '00123',
+      ref: 'referencia-tecnica-secreta',
+    }
+
+    const before = structuredClone(current)
+
+    const text = new TextPresenter().present({
+      kind: ReplyKind.Jobs,
+      single: false,
+      jobs: [current],
+    })
+
+    expect(text).toContain('- ID interno: 00123')
+    expect(text).toContain('- ID externo: (não informado)')
+    expect(text).not.toContain('(sem ID)')
+    expect(text).not.toContain(current.ref)
+    expect(current).toEqual(before)
+  })
+  it('preserva os zeros e diferencia os dois identificadores preenchidos', () => {
+    const current = {
+      ...record({
+        ...job,
+        id: '00042',
+      }),
+      applicationId: '00123',
+    }
+
+    const text = new TextPresenter().present({
+      kind: ReplyKind.Jobs,
+      single: true,
+      jobs: [current],
+    })
+
+    expect(text).toContain('- ID interno: 00123')
+    expect(text).toContain('- ID externo: 00042')
   })
 })

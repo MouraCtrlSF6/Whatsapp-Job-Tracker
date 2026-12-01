@@ -21,7 +21,7 @@ class JobCommands implements IJobCommands {
 
     return {
       kind: ReplyKind.Jobs,
-      jobs: [record.job],
+      jobs: [record],
       single: true,
     }
   }

@@ -12,6 +12,7 @@ const COMMAND_HELP = `Comandos disponíveis:
   !tracker *encerrar* CÓDIGO: Encerra uma pendência incerta após a revisão manual orientada pelo bot.
   !tracker *help*: Exibe esta ajuda (sinônimo: ajuda).
 
+Os comandos verificar e de alteração de status usam o ID externo da vaga. A listagem mostra separadamente o ID interno da candidatura e o ID externo.
 Status aceitos em listar e contar: Não se aplica, Pendente, Aplicado, Negativa, Positiva.
   Exemplos: !tracker listar pendente; !tracker verificar 00042.
 

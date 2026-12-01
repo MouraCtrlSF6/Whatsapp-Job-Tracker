@@ -1,6 +1,6 @@
 import { BusinessError } from '../../../domain/errors.js'
 import { ApplicationStatus } from '../../../domain/job-applications/application-status.js'
-import type { TrackedJobDto } from '../../dtos/tracked-job-dto.js'
+import type { TrackedJobRecordDto } from '../../dtos/tracked-job-record-dto.js'
 import { IListJobsHandler } from './ilist-jobs-handler.js'
 import type { IReadJobsHandler } from '../read-jobs/iread-jobs-handler.js'
 
@@ -9,12 +9,12 @@ class ListJobsHandler extends IListJobsHandler {
     super()
   }
 
-  async handle(status = ''): Promise<TrackedJobDto[]> {
+  async handle(status = ''): Promise<TrackedJobRecordDto[]> {
     const selectedStatus = this.selectedStatus(status)
 
-    return (await this._readJobsHandler.handle()).records
-      .map((record) => record.job)
-      .filter((job) => !selectedStatus || job.status === selectedStatus)
+    return (await this._readJobsHandler.handle()).records.filter(
+      (record) => !selectedStatus || record.job.status === selectedStatus,
+    )
   }
 
   private selectedStatus(status: string): ApplicationStatus | undefined {

@@ -4,6 +4,7 @@ import { ProposalKind } from '../../../domain/change-proposals/proposal-values.j
 import { JOB_FIELDS } from '../../../shared-kernel/constants/job-constants.js'
 import { JobField } from '../../../shared-kernel/enums/job-field.js'
 import type { TrackedJobDto } from '../../dtos/tracked-job-dto.js'
+import type { TrackedJobRecordDto } from '../../dtos/tracked-job-record-dto.js'
 
 import { displayJobValue } from './job-value.js'
 
@@ -13,7 +14,7 @@ import type { ProposalDto } from '../../dtos/proposal-dto.js'
 import type { ReplyPresenter } from './reply-presenter.js'
 
 const labels = [
-  'ID',
+  'ID EXTERNO',
   'TÍTULO',
   'REGIÃO',
   'EMPRESA',
@@ -24,7 +25,7 @@ const labels = [
 
 function describeJob(job: TrackedJobDto): string {
   return JOB_FIELDS.map((field, index) => {
-    const value = displayJobValue(field, job[field]) || '(sem ID)'
+    const value = displayJobValue(field, job[field]) || '(não informado)'
 
     const formatted =
       field === JobField.Status || field === JobField.Consultancy
@@ -81,10 +82,13 @@ class TextPresenter implements ReplyPresenter {
   }
 }
 
-function describeListedJob(job: TrackedJobDto): string {
+function describeListedJob(record: TrackedJobRecordDto): string {
+  const job = record.job
+
   return [
     `- *${job.title}* — ${job.company}`,
-    `- ID: ${job.id || '(sem ID)'}`,
+    `- ID interno: ${record.applicationId}`,
+    `- ID externo: ${job.id || '(não informado)'}`,
     `- Região: ${displayJobValue(JobField.Region, job.region)}`,
     `- Consultoria: ${displayJobValue(JobField.Consultancy, job.consultancy)}`,
     `- Status: ${displayJobValue(JobField.Status, job.status)}`,
