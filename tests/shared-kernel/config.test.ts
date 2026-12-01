@@ -1,6 +1,6 @@
-import { ToolResultKind } from '../../src/application/enums.js'
+import { ToolResultKind } from '../../src/application/enums/tool-result-kind.js'
 import { describe, expect, it } from 'vitest'
-import { readConfig } from '../../src/bootstrap/config.js'
+import { readConfig } from '../../src/shared-kernel/config.js'
 
 const environment = {
   OPENAI_API_KEY: 'private-key',
@@ -24,14 +24,15 @@ describe('configuração de ambiente', () => {
       readConfig({
         ...environment,
         OPENAI_API_KEY: 'replace-me',
-      })).toThrow('OPENAI_API_KEY')
+      }),
+    ).toThrow('OPENAI_API_KEY')
   })
 
   it('resolve caminhos e usa defaults para persistência', () => {
     expect(readConfig(environment)).toMatchObject({
       model: 'configured-model',
       spreadsheetId: 'sheet-id',
-      sheetName: undefined,
+      applicationsSheetName: 'CandidaturasV2',
       authorizedPhones: ['5511999999999'],
       whatsappMode: 'self',
       linkWebSearchEnabled: false,
@@ -58,7 +59,8 @@ describe('configuração de ambiente', () => {
         readConfig({
           ...environment,
           LINK_WEB_SEARCH_ENABLED: value,
-        })).toThrow('LINK_WEB_SEARCH_ENABLED')
+        }),
+      ).toThrow('LINK_WEB_SEARCH_ENABLED')
     }
   })
 
@@ -81,7 +83,8 @@ describe('configuração de ambiente', () => {
         readConfig({
           ...environment,
           AUTHORIZED_PHONE: phones,
-        })).toThrow('AUTHORIZED_PHONE')
+        }),
+      ).toThrow('AUTHORIZED_PHONE')
     }
   })
 
@@ -90,7 +93,8 @@ describe('configuração de ambiente', () => {
       readConfig({
         ...environment,
         WHATSAPP_MODE: 'invalid',
-      })).toThrow('WHATSAPP_MODE')
+      }),
+    ).toThrow('WHATSAPP_MODE')
 
     for (const id of [
       '',
@@ -103,7 +107,8 @@ describe('configuração de ambiente', () => {
           ...environment,
           WHATSAPP_MODE: 'group',
           WHATSAPP_GROUP_ID: id,
-        })).toThrow('WHATSAPP_GROUP_ID')
+        }),
+      ).toThrow('WHATSAPP_GROUP_ID')
     }
 
     for (const id of [
