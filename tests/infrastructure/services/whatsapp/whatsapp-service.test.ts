@@ -76,6 +76,10 @@ describe('ciclo de conexão WhatsApp', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('const version = [2, 3000, 1056491763]')),
+    )
     mocks.handlers.clear()
     client = new WhatsAppService({
       authDirectory: 'test-auth',
@@ -88,6 +92,7 @@ describe('ciclo de conexão WhatsApp', () => {
 
   afterEach(async () => {
     await client.stop()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   })
 
@@ -110,6 +115,72 @@ describe('ciclo de conexão WhatsApp', () => {
     expect(mocks.save).toHaveBeenCalledTimes(1)
   })
 
+  it('resolve a revisão recomendada com timeout antes de criar o socket e reutiliza a sessão', async () => {
+    await client.start()
+    expect(fetch).toHaveBeenCalledWith(
+      'https://raw.githubusercontent.com/WhiskeySockets/Baileys/master/src/Defaults/index.ts',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(mocks.makeSocket).toHaveBeenCalledWith(
+      expect.objectContaining({
+        auth: mocks.state,
+        version: [2, 3000, 1056491763],
+      }),
+    )
+    expect(report).toHaveBeenCalledWith(
+      'Versão do cliente WhatsApp: 2.3000.1056491763 (referência Baileys).',
+    )
+  })
+
+  it('usa fallback explícito sem vazar o erro quando a consulta falha', async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('token-secreto'))
+    await client.start()
+    expect(mocks.makeSocket).toHaveBeenCalledWith(
+      expect.objectContaining({
+        auth: mocks.state,
+        version: expect.arrayContaining([2, 3000]),
+      }),
+    )
+    expect(report).toHaveBeenCalledWith(
+      'Não foi possível consultar a revisão do WhatsApp. Usando a versão incluída no Baileys.',
+    )
+    expect(JSON.stringify(report.mock.calls)).not.toContain('token-secreto')
+  })
+
+  it.each([
+    'const version = [2, 3000, 999999999999999999999999]',
+    'conteúdo inválido',
+  ])(
+    'recusa uma referência de versão inválida sem executá-la (%s)',
+    async (source) => {
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(source))
+      await client.start()
+      expect(report).toHaveBeenCalledWith(
+        expect.stringContaining('Usando a versão incluída no Baileys'),
+      )
+      expect(mocks.makeSocket).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('não abre conexão se stop ocorrer durante a consulta de versão', async () => {
+    let finish: ((response: Response) => void) | undefined
+
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+
+    const starting = client.start()
+
+    await vi.advanceTimersByTimeAsync(0)
+    await client.stop()
+    finish!(new Response('const version = [2,3000,1056491763]'))
+    await starting
+    expect(mocks.makeSocket).not.toHaveBeenCalled()
+  })
+
   it('reconecta após perda de conexão, mas não após logout', async () => {
     await client.start()
     emit('connection.update', {
@@ -122,6 +193,62 @@ describe('ciclo de conexão WhatsApp', () => {
       connection: 'close',
       lastDisconnect: { error: { output: { statusCode: 401 } } },
     })
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(mocks.makeSocket).toHaveBeenCalledTimes(2)
+  })
+
+  it('informa o motivo e o intervalo de reconexão, resetando após conectar', async () => {
+    await client.start()
+    emit('connection.update', {
+      connection: 'close',
+      lastDisconnect: {
+        error: {
+          output: { statusCode: 515 },
+          message: 'segredo-do-provedor',
+        },
+      },
+    })
+    expect(report).toHaveBeenLastCalledWith(
+      'Conexão interrompida (código 515: reinício da conexão solicitado). Tentando reconectar em 1s.',
+    )
+    expect(JSON.stringify(report.mock.calls)).not.toContain(
+      'segredo-do-provedor',
+    )
+    await vi.advanceTimersByTimeAsync(1000)
+    emit('connection.update', {
+      connection: 'close',
+      lastDisconnect: { error: { output: { statusCode: 408 } } },
+    })
+    expect(report).toHaveBeenLastCalledWith(
+      'Conexão interrompida (código 408: conexão perdida ou tempo esgotado). Tentando reconectar em 2s.',
+    )
+    await vi.advanceTimersByTimeAsync(2000)
+    emit('connection.update', { connection: 'open' })
+    expect(report).toHaveBeenLastCalledWith('WhatsApp conectado.')
+    emit('connection.update', { connection: 'close' })
+    expect(report).toHaveBeenLastCalledWith(
+      'Conexão interrompida (motivo não informado). Tentando reconectar em 1s.',
+    )
+  })
+
+  it('não imprime conteúdo não numérico do código de desconexão nem reconecta após logout', async () => {
+    await client.start()
+    emit('connection.update', {
+      connection: 'close',
+      lastDisconnect: { error: { output: { statusCode: 'token-secreto' } } },
+    })
+    expect(report).toHaveBeenLastCalledWith(
+      'Conexão interrompida (motivo não informado). Tentando reconectar em 1s.',
+    )
+    expect(JSON.stringify(report.mock.calls)).not.toContain('token-secreto')
+    await vi.advanceTimersByTimeAsync(1000)
+    emit('connection.update', {
+      connection: 'close',
+      lastDisconnect: { error: { output: { statusCode: 401 } } },
+    })
+    expect(report).toHaveBeenLastCalledWith(
+      expect.stringContaining('código 401: sessão desconectada'),
+    )
     await vi.advanceTimersByTimeAsync(30000)
     expect(mocks.makeSocket).toHaveBeenCalledTimes(2)
   })

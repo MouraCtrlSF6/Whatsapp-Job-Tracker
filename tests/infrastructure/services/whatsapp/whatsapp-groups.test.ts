@@ -51,12 +51,17 @@ describe('consulta de IDs de grupos', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('const version = [2, 3000, 1056491763]')),
+    )
     mocks.handlers.clear()
     mocks.state.creds.registered = false
     mocks.state.creds.me = { id: '5511999999999@s.whatsapp.net' }
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   })
 

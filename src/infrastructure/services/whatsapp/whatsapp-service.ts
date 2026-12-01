@@ -1,8 +1,3 @@
-import { splitReply } from './adapters/reply-chunks.js'
-import {
-  groupSummariesFromWhatsApp,
-  type GroupSummary,
-} from './adapters/group-summaries-from-whatsapp.js'
 import makeWASocket, {
   DisconnectReason,
   useMultiFileAuthState,
@@ -10,6 +5,11 @@ import makeWASocket, {
   type WAMessage,
   type WASocket,
 } from 'baileys'
+import {
+  groupSummariesFromWhatsApp,
+  type GroupSummary,
+} from './adapters/group-summaries-from-whatsapp.js'
+import { splitReply } from './adapters/reply-chunks.js'
 
 import pino from 'pino'
 
@@ -20,6 +20,7 @@ import type { IncomingMessageDto } from '../../../application/dtos/incoming-mess
 import { IWhatsAppService } from './iwhatsapp-service.js'
 
 import { authorizeIncoming } from './authorize-incoming.js'
+import { resolveWhatsAppVersion } from './whatsapp-version.js'
 
 import {
   BOT_REPLY_PREFIX,
@@ -44,6 +45,32 @@ const TERMINAL_DISCONNECTS: number[] = [
   DisconnectReason.forbidden,
 ]
 
+const DISCONNECT_DESCRIPTIONS: Readonly<Record<number, string>> = Object.freeze(
+  {
+    405: 'cliente recusado; possível versão desatualizada',
+    [DisconnectReason.connectionClosed]: 'conexão fechada',
+    [DisconnectReason.connectionLost]: 'conexão perdida ou tempo esgotado',
+    [DisconnectReason.connectionReplaced]: 'conexão substituída',
+    [DisconnectReason.loggedOut]: 'sessão desconectada',
+    [DisconnectReason.badSession]: 'sessão inválida',
+    [DisconnectReason.restartRequired]: 'reinício da conexão solicitado',
+    [DisconnectReason.multideviceMismatch]:
+      'incompatibilidade de sessão multidispositivo',
+    [DisconnectReason.forbidden]: 'acesso recusado',
+    [DisconnectReason.unavailableService]: 'serviço indisponível',
+  },
+)
+
+function describeDisconnect(status: unknown): string {
+  if (typeof status !== 'number' || !Number.isSafeInteger(status)) {
+    return 'motivo não informado'
+  }
+
+  const description = DISCONNECT_DESCRIPTIONS[status] ?? 'motivo desconhecido'
+
+  return `código ${status}: ${description}`
+}
+
 class WhatsAppService extends IWhatsAppService {
   private _socket?: WASocket
 
@@ -66,7 +93,10 @@ class WhatsAppService extends IWhatsAppService {
   static async listGroups(authDirectory: string): Promise<GroupSummary[]> {
     const { state, saveCreds } = await this.linkedSession(authDirectory)
 
+    const version = await resolveWhatsAppVersion(() => {})
+
     const socket = makeWASocket({
+      version,
       auth: state,
       logger: pino({ level: 'silent' }),
       markOnlineOnConnect: false,
@@ -116,7 +146,14 @@ class WhatsAppService extends IWhatsAppService {
       return
     }
 
+    const version = await resolveWhatsAppVersion(this._options.report)
+
+    if (this._stopped) {
+      return
+    }
+
     const socket = makeWASocket({
+      version,
       auth: state,
       logger: pino({ level: 'silent' }),
       markOnlineOnConnect: false,
@@ -272,19 +309,21 @@ class WhatsAppService extends IWhatsAppService {
 
     if (TERMINAL_DISCONNECTS.includes(status ?? 0)) {
       this._options.report(
-        'Sessão encerrada ou inválida. Pare o bot e refaça o vínculo conforme o README.',
+        `Sessão encerrada ou inválida (${describeDisconnect(status)}). Pare o bot e refaça o vínculo conforme o README.`,
       )
 
       return
     }
 
-    this.scheduleReconnect()
+    this.scheduleReconnect(status)
   }
 
-  private scheduleReconnect(): void {
+  private scheduleReconnect(status: number | undefined): void {
     const delay = Math.min(30000, 1000 * 2 ** Math.min(this._attempts++, 5))
 
-    this._options.report('Conexão interrompida. Tentando reconectar.')
+    this._options.report(
+      `Conexão interrompida (${describeDisconnect(status)}). Tentando reconectar em ${delay / 1000}s.`,
+    )
     clearTimeout(this._retryTimer)
     this._retryTimer = setTimeout(() => {
       void this._credentialWrites
