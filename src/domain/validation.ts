@@ -56,7 +56,7 @@ function httpLink(value: unknown): string {
   const link = textField(
     value,
     'link',
-    2048,
+    2048
   )
 
   try {
