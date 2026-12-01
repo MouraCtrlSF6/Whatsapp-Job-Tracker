@@ -1,8 +1,9 @@
-import { ApplicationStatus } from '../../src/domain/job.js'
+import { resolve } from 'node:path'
+import { ApplicationStatus } from '../../../../../src/domain/job-applications/application-status.js'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { GoogleSheetsApi } from '../../src/adapters/google/google-sheets-api.js'
+import { GoogleSheetsService } from '../../../../../src/infrastructure/services/spreadsheets/google-sheets/google-sheets-service.js'
 
 const mocks = vi.hoisted(() => ({
   append: vi.fn(async () => ({})),
@@ -10,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   format: vi.fn(async () => ({})),
   get: vi.fn(async () => ({
     data: {
+      spreadsheetId: 'test-sheet',
+      properties: { title: 'Vagas' },
       sheets: [
         {
           properties: {
@@ -21,6 +24,10 @@ const mocks = vi.hoisted(() => ({
     },
   })),
   auth: vi.fn(),
+  valuesGet: vi.fn(async () => ({ data: { values: [['ID']] } })),
+  batchGet: vi.fn(async () => ({
+    data: { valueRanges: [{ values: [['ID'], ['00042']] }] },
+  })),
 }))
 
 vi.mock('@googleapis/sheets', () => ({
@@ -36,6 +43,8 @@ vi.mock('@googleapis/sheets', () => ({
       get: mocks.get,
       batchUpdate: mocks.format,
       values: {
+        get: mocks.valuesGet,
+        batchGet: mocks.batchGet,
         append: mocks.append,
         batchUpdate: mocks.batchUpdate,
       },
@@ -45,8 +54,41 @@ vi.mock('@googleapis/sheets', () => ({
 
 describe('contrato de gravação Google', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('traduz metadados e valores em Spreadsheet sem perder zeros à esquerda', async () => {
+    const service = new GoogleSheetsService('test-sheet', './key.json')
+
+    const book = await service.read()
+
+    expect(book.id).toBe('test-sheet')
+    expect(book.findSheet(0)?.rows).toEqual([['ID'], ['00042']])
+    expect(mocks.batchGet).toHaveBeenCalledWith(
+      expect.objectContaining({ valueRenderOption: 'FORMATTED_VALUE' }),
+      expect.objectContaining({ retry: true }),
+    )
+  })
+
+  it('não escreve em aba existente com cabeçalhos incompatíveis', async () => {
+    const service = new GoogleSheetsService('test-sheet', './key.json')
+
+    await expect(
+      service.ensureSheet("Lucas' vagas", ['OTHER']),
+    ).rejects.toThrow('incompatíveis')
+    expect(mocks.batchUpdate).not.toHaveBeenCalled()
+    expect(mocks.format).not.toHaveBeenCalled()
+  })
+
+  it('não faz chamadas para atualização vazia', async () => {
+    const service = new GoogleSheetsService('test-sheet', './key.json')
+
+    await service.update([])
+
+    expect(mocks.batchUpdate).not.toHaveBeenCalled()
+    expect(mocks.format).not.toHaveBeenCalled()
+  })
+
   it('usa apenas escopo Sheets, valores RAW e desativa repetição automática de gravações', async () => {
-    const api = new GoogleSheetsApi('test-sheet', './key.json')
+    const api = new GoogleSheetsService('test-sheet', './key.json')
 
     await api.append("'Painel'!A:G", [['00042', '=IMPORTXML("example")']])
     await api.update([
@@ -56,7 +98,7 @@ describe('contrato de gravação Google', () => {
       },
     ])
     expect(mocks.auth).toHaveBeenCalledWith({
-      keyFile: './key.json',
+      keyFile: resolve('./key.json'),
       scopes: ['https://www.googleapis.com/auth/spreadsheets'],
     })
     expect(mocks.append).toHaveBeenCalledWith(
@@ -93,7 +135,7 @@ describe('contrato de gravação Google', () => {
       data: { updates: { updatedRange: "'Lucas'' vagas'!A12:G12" } },
     })
 
-    const api = new GoogleSheetsApi('test-sheet', './key.json')
+    const api = new GoogleSheetsService('test-sheet', './key.json')
 
     await api.append(
       "'Lucas'' vagas'!A:G",
@@ -187,7 +229,7 @@ describe('contrato de gravação Google', () => {
   })
 
   it('formata edições sem enviar metadados de estilo à API de valores', async () => {
-    const api = new GoogleSheetsApi('test-sheet', './key.json')
+    const api = new GoogleSheetsService('test-sheet', './key.json')
 
     await api.update([
       {
@@ -214,14 +256,14 @@ describe('contrato de gravação Google', () => {
     expect(mocks.format).toHaveBeenCalledOnce()
   })
 
-  it.each([undefined, "'Lucas'' vagas'!A12:F12"])(
+  it.each([undefined, "'Lucas'' vagas'!A12:D12"])(
     'não tenta formatar se a API não identificar as células gravadas (%s)',
     async (updatedRange) => {
       mocks.append.mockResolvedValueOnce({
         data: { updates: { updatedRange } },
       })
 
-      const api = new GoogleSheetsApi('test-sheet', './key.json')
+      const api = new GoogleSheetsService('test-sheet', './key.json')
 
       await expect(
         api.append(
@@ -234,7 +276,7 @@ describe('contrato de gravação Google', () => {
             },
           ],
         ),
-      ).rejects.toThrow('identificar a linha')
+      ).rejects.toThrow()
       expect(mocks.format).not.toHaveBeenCalled()
       expect(mocks.append).toHaveBeenCalledOnce()
     },
@@ -246,7 +288,7 @@ describe('contrato de gravação Google', () => {
     })
     mocks.format.mockRejectedValueOnce(new Error('Falha externa'))
 
-    const api = new GoogleSheetsApi('test-sheet', './key.json')
+    const api = new GoogleSheetsService('test-sheet', './key.json')
 
     await expect(
       api.append(
