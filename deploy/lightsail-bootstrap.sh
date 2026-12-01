@@ -84,7 +84,7 @@ WHATSAPP_MODE=self
 WHATSAPP_GROUP_ID=
 GOOGLE_APPLICATION_CREDENTIALS=/etc/tracker/google-service-account.json
 GOOGLE_SPREADSHEET_ID=replace-with-spreadsheet-id
-GOOGLE_SHEET_NAME=
+GOOGLE_APPLICATIONS_SHEET_NAME=CandidaturasV2
 DATABASE_PATH=/var/lib/tracker/bot.sqlite
 WHATSAPP_AUTH_DIR=/var/lib/tracker/whatsapp
 ENVIRONMENT
@@ -96,7 +96,7 @@ cat > /etc/systemd/system/tracker.service <<'SERVICE'
 Description=Tracker WhatsApp job application bot
 Wants=network-online.target
 After=network-online.target
-ConditionPathExists=/opt/tracker/dist/main.js
+ConditionPathExists=/opt/tracker/dist/api/main.js
 ConditionPathExists=/etc/tracker/tracker.env
 StartLimitIntervalSec=300
 StartLimitBurst=5
@@ -108,7 +108,7 @@ Group=tracker
 WorkingDirectory=/opt/tracker
 Environment=NODE_ENV=production
 EnvironmentFile=/etc/tracker/tracker.env
-ExecStart=/usr/local/bin/node /opt/tracker/dist/main.js
+ExecStart=/usr/local/bin/node /opt/tracker/dist/api/main.js
 Restart=on-failure
 RestartSec=10
 KillSignal=SIGTERM
