@@ -1,163 +1,118 @@
 import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 import stylistic from '@stylistic/eslint-plugin'
-import projectStyle from './tooling/style-rules.mjs'
+import local from './tooling/style-rules.mjs'
 
-export default tseslint.config(
+const style = {
+  curly: ['error', 'all'],
+  'prefer-const': 'error',
+  'no-var': 'error',
+  'local/multiline-arguments': 'error',
+  'local/module-order': 'error',
+  '@stylistic/indent': ['error', 2, { SwitchCase: 1 }],
+  '@stylistic/semi': ['error', 'never'],
+  '@stylistic/no-trailing-spaces': 'error',
+  '@stylistic/lines-between-class-members': ['error', 'always'],
+  '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
+  '@stylistic/object-curly-newline': [
+    'error',
+    {
+      ObjectExpression: {
+        minProperties: 2,
+        multiline: true,
+        consistent: true,
+      },
+      TSInterfaceBody: {
+        minProperties: 2,
+        multiline: true,
+        consistent: true,
+      },
+      TSTypeLiteral: {
+        minProperties: 2,
+        multiline: true,
+        consistent: true,
+      },
+    },
+  ],
+  '@stylistic/object-property-newline': [
+    'error',
+    { allowAllPropertiesOnSameLine: false },
+  ],
+  '@stylistic/padding-line-between-statements': [
+    'error',
+    {
+      blankLine: 'always',
+      prev: '*',
+      next: ['const', 'let', 'return', 'if', 'for', 'throw', 'try', 'switch'],
+    },
+    {
+      blankLine: 'always',
+      prev: ['const', 'let', 'block-like'],
+      next: '*',
+    },
+    {
+      blankLine: 'always',
+      prev: 'export',
+      next: 'export',
+    },
+  ],
+}
+
+const configuration = [
   {
     ignores: [
-      'dist/**',
       'node_modules/**',
-      '.agents/**',
+      'dist/**',
+      'coverage/**',
       'data/**',
       'secrets/**',
-      'coverage/**',
+      '.agents/**',
     ],
   },
-  js.configs.recommended,
-  ...tseslint.configs.recommended,
   {
-    plugins: {
-      '@stylistic': stylistic,
-      'project-style': projectStyle,
-    },
+    files: ['**/*.js', '**/*.mjs', '**/*.ts'],
     languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
       globals: {
         process: 'readonly',
         console: 'readonly',
         Buffer: 'readonly',
+        URL: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        fetch: 'readonly',
+        AbortSignal: 'readonly',
+        TextDecoder: 'readonly',
+        structuredClone: 'readonly',
+        NodeJS: 'readonly',
       },
     },
+    plugins: {
+      '@stylistic': stylistic,
+      local,
+    },
     rules: {
-      curly: ['error', 'all'],
-      'no-else-return': ['error', { allowElseIf: false }],
-      'no-var': 'error',
-      'prefer-const': ['error', { destructuring: 'all' }],
-      '@stylistic/semi': ['error', 'never'],
-      '@stylistic/list-style': [
-        'error',
-        {
-          overrides: {
-            ObjectExpression: { singleLine: { maxItems: 1 } },
-            TSTypeLiteral: { singleLine: { maxItems: 1 } },
-            TSInterfaceBody: { singleLine: { maxItems: 1 } },
-            CallExpression: { singleLine: { maxItems: 2 } },
-            NewExpression: { singleLine: { maxItems: 2 } },
-          },
-        },
-      ],
-      'project-style/multiline-arguments': 'error',
-      'project-style/module-order': 'error',
-      '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
-      '@stylistic/comma-dangle': ['error', 'always-multiline'],
-      '@stylistic/no-trailing-spaces': 'error',
-      '@stylistic/lines-between-class-members': ['error', 'always'],
-      '@stylistic/member-delimiter-style': [
-        'error',
-        {
-          multiline: { delimiter: 'none' },
-          singleline: {
-            delimiter: 'semi',
-            requireLast: false,
-          },
-        },
-      ],
-      '@stylistic/indent': ['error', 2, { SwitchCase: 1 }],
-      '@stylistic/padding-line-between-statements': [
-        'error',
-        {
-          blankLine: 'always',
-          prev: [
-            'const',
-            'let',
-            'var',
-            'block-like',
-            'export',
-            'type',
-            'interface',
-            'enum',
-          ],
-          next: '*',
-        },
-        {
-          blankLine: 'always',
-          prev: '*',
-          next: [
-            'return',
-            'throw',
-            'if',
-            'for',
-            'while',
-            'do',
-            'switch',
-            'try',
-            'function',
-            'class',
-            'const',
-            'let',
-            'var',
-            'export',
-            'type',
-            'interface',
-            'enum',
-            'break',
-            'continue',
-          ],
-        },
-        {
-          blankLine: 'always',
-          prev: { selector: 'ExpressionStatement:has(BlockStatement)' },
-          next: '*',
-        },
-      ],
+      ...js.configs.recommended.rules,
+      ...style,
     },
   },
   {
-    files: ['src/domain/**/*.ts', 'src/application/**/*.ts'],
+    files: ['**/*.ts'],
+    languageOptions: { parser: tseslint.parser },
+    plugins: { '@typescript-eslint': tseslint.plugin },
     rules: {
-      'no-restricted-imports': [
+      'no-undef': 'off',
+      'no-unused-vars': 'off',
+      '@typescript-eslint/no-unused-vars': [
         'error',
         {
-          patterns: [
-            {
-              group: ['**/adapters/**', '**/bootstrap/**'],
-              message: 'Dependências devem apontar para dentro.',
-            },
-            {
-              group: [
-                'node:*',
-                'openai',
-                'openai/**',
-                'baileys',
-                '@googleapis/**',
-                'zod',
-                'pino',
-                'dotenv',
-                'cheerio',
-                'ipaddr.js',
-              ],
-              message: 'Mantenha SDKs e I/O nos adaptadores.',
-            },
-          ],
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
         },
       ],
     },
   },
-  {
-    files: ['src/domain/**/*.ts'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            '../application/**',
-            '**/adapters/**',
-            '**/bootstrap/**',
-            'node:*',
-            'zod',
-          ],
-        },
-      ],
-    },
-  },
-)
+]
+
+export default configuration

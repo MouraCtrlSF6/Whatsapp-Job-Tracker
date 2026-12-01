@@ -17,13 +17,13 @@ globalThis.result = value;`
     const formatted = await formatSource(
       path,
       source,
-      eslint,
+      eslint
     )
 
     const repeated = await formatSource(
       path,
       formatted,
-      eslint,
+      eslint
     )
 
     const evaluate = (code) => {
@@ -59,15 +59,15 @@ export default { read() { return first + offset; } };`
     const formatted = await formatSource(
       path,
       source,
-      eslint,
+      eslint
     )
 
     const before = await import(
-      `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`,
+      `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
     )
 
     const after = await import(
-      `data:text/javascript;base64,${Buffer.from(formatted).toString('base64')}`,
+      `data:text/javascript;base64,${Buffer.from(formatted).toString('base64')}`
     )
 
     expect(Object.keys(after)).toEqual(Object.keys(before))
@@ -78,7 +78,7 @@ export default { read() { return first + offset; } };`
     expect(await formatSource(
       path,
       formatted,
-      eslint,
+      eslint
     )).toBe(formatted)
 
     const [result] = await new ESLint().lintText(formatted, { filePath: path })

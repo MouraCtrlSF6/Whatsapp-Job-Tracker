@@ -1,32 +1,33 @@
-import { ToolResultKind, ToolName } from './enums.js'
+import type { LinkReader } from '../infrastructure/services/links/link-reader.js'
+import type { IQueryJobsHandler } from './handlers/query-jobs/iquery-jobs-handler.js'
+import type { IPrepareEditProposalHandler } from './handlers/prepare-edit-proposal/iprepare-edit-proposal-handler.js'
+import type { IPrepareCreateProposalHandler } from './handlers/prepare-create-proposal/iprepare-create-proposal-handler.js'
+import { ToolResultKind } from './enums/tool-result-kind.js'
+import { ToolName } from './enums/tool-name.js'
 
 import { BusinessError } from '../domain/errors.js'
 
 import { httpLink, objectInput, textField } from '../domain/validation.js'
 
-import type { ToolResult } from './models.js'
+import type { ToolResult } from './dtos/tool-result.js'
 
-import type {
-  ChangePreparation,
-  JobQuery,
-  LinkReader,
-  ToolExecutor,
-} from './ports.js'
+import type { ToolExecutor } from './ports.js'
 
 class DispatchTools implements ToolExecutor {
   constructor(
-    private dependencies: {
-      prepare: ChangePreparation
-      query: JobQuery
-      links: LinkReader
-    },
+    private readonly _prepareCreateProposalHandler: IPrepareCreateProposalHandler,
+    private readonly _prepareEditProposalHandler: IPrepareEditProposalHandler,
+    private readonly _queryJobsHandler: IQueryJobsHandler,
+    private readonly _linkReader: LinkReader,
   ) {}
 
   forMessage(): ToolExecutor {
-    return new DispatchTools({
-      ...this.dependencies,
-      links: this.dependencies.links.forMessage?.() ?? this.dependencies.links,
-    })
+    return new DispatchTools(
+      this._prepareCreateProposalHandler,
+      this._prepareEditProposalHandler,
+      this._queryJobsHandler,
+      this._linkReader.forMessage?.() ?? this._linkReader,
+    )
   }
 
   async execute(name: string, argumentsValue: unknown): Promise<ToolResult> {
@@ -52,20 +53,26 @@ class DispatchTools implements ToolExecutor {
   }
 
   private async dispatch(name: string, input: unknown): Promise<ToolResult> {
-    switch (name) {
-      case ToolName.QueryJobs:
-        return this.query(input)
-      case ToolName.ReadLink:
-        return this.readLink(input)
-      case ToolName.PrepareCreate:
-        return this.prepareCreate(input)
-      case ToolName.PrepareEdit:
-        return this.prepareEdit(input)
-      default:
-        throw new BusinessError(
-          'Ferramenta desconhecida. Somente consultas e preparação de propostas são permitidas.',
-        )
+    const handlers: Partial<
+      Record<ToolName, (input: unknown) => Promise<ToolResult>>
+    > = {
+      [ToolName.QueryJobs]: this.query.bind(this),
+      [ToolName.ReadLink]: this.readLink.bind(this),
+      [ToolName.PrepareCreate]: this.prepareCreate.bind(this),
+      [ToolName.PrepareEdit]: this.prepareEdit.bind(this),
     }
+
+    const handler = Object.hasOwn(handlers, name)
+      ? handlers[name as ToolName]
+      : undefined
+
+    if (!handler) {
+      throw new BusinessError(
+        'Ferramenta desconhecida. Somente consultas e preparação de propostas são permitidas.',
+      )
+    }
+
+    return handler(input)
   }
 
   private async query(input: unknown): Promise<ToolResult> {
@@ -73,14 +80,14 @@ class DispatchTools implements ToolExecutor {
 
     return {
       kind: ToolResultKind.Data,
-      value: await this.dependencies.query.execute(request.filters),
+      value: await this._queryJobsHandler.handle(request.filters),
     }
   }
 
   private async readLink(input: unknown): Promise<ToolResult> {
     const request = objectInput(input, ['link'])
 
-    const page = await this.dependencies.links.read(httpLink(request.link))
+    const page = await this._linkReader.read(httpLink(request.link))
 
     return {
       kind: ToolResultKind.Data,
@@ -93,7 +100,7 @@ class DispatchTools implements ToolExecutor {
 
     return {
       kind: ToolResultKind.Reply,
-      reply: await this.dependencies.prepare.create(request.job),
+      reply: await this._prepareCreateProposalHandler.handle(request.job),
     }
   }
 
@@ -103,12 +110,12 @@ class DispatchTools implements ToolExecutor {
     const ref = textField(
       request.ref,
       'ref',
-      6000,
+      6000
     )
 
     return {
       kind: ToolResultKind.Reply,
-      reply: await this.dependencies.prepare.edit({
+      reply: await this._prepareEditProposalHandler.handle({
         ref,
         job: request.job,
       }),

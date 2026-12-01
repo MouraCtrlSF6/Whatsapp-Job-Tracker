@@ -24,13 +24,15 @@ function bindingNames(pattern) {
   }
 
   return pattern.properties.flatMap((property) =>
-    bindingNames(property.value ?? property.argument))
+    bindingNames(property.value ?? property.argument),
+  )
 }
 
 function declaredNames(declaration) {
   if (declaration.type === 'VariableDeclaration') {
     return declaration.declarations.flatMap((variable) =>
-      bindingNames(variable.id))
+      bindingNames(variable.id),
+    )
   }
 
   return [declaration.id.name]

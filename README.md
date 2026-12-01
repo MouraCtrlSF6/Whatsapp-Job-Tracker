@@ -1,328 +1,196 @@
 # 💬 Bot de candidaturas no WhatsApp
 
-Um assistente pessoal para **acompanhar candidaturas a vagas por conversa**, mantendo os registros em uma planilha do Google Sheets. Desenvolvido em Node.js e TypeScript, conecta o WhatsApp à Responses API da OpenAI para consultar vagas, preparar cadastros e editar informações com confirmação explícita.
+Assistente pessoal em **Node.js e TypeScript** para cadastrar, consultar e atualizar candidaturas por conversa, usando o **Google Sheets** como registro central.
 
-## 🎯 Por que este projeto existe
+## 🎯 Por que existe e como funciona
 
-Manter uma planilha de candidaturas exige registrar links, preencher dados e atualizar status ao longo do processo seletivo. O projeto busca reduzir esse trabalho manual: você conversa pelo WhatsApp e continua usando a planilha como lugar central para acompanhar suas vagas.
+O projeto reduz o trabalho de preencher planilhas e acompanhar processos seletivos. Você envia um link ou uma mensagem; o bot interpreta os dados, apresenta uma proposta e só grava após receber **`confirmar CÓDIGO`**, válido por 15 minutos.
 
-O objetivo é organizar o acompanhamento pessoal. Enviar candidaturas automaticamente, excluir registros e processar áudios, imagens ou anexos estão fora do escopo atual.
+Consultas e mudanças de status também possuem comandos diretos. O modelo pode consultar e preparar propostas; a aplicação controla confirmação e escrita. Não há candidatura automática, exclusão de registros ou processamento de áudio e anexos.
 
-## 🔄 Como funciona
+## 🧰 Tecnologias e organização
 
-1. **Receber:** aceita mensagens de texto dos números autorizados, na conversa consigo mesmo, em conversas privadas com uma conta separada ou em um grupo configurado.
-2. **Interpretar:** o modelo consulta registros ou prepara uma proposta; links públicos podem fornecer dados da vaga.
-3. **Revisar:** o bot apresenta os dados finais e um código de confirmação válido por **15 minutos**.
-4. **Confirmar:** você envia `confirmar ABCDEF`, com o código recebido. Só então a aplicação pode gravar no Sheets.
-5. **Acompanhar:** consultas permitem filtrar vagas e contar candidaturas por campos como empresa, região e status.
+| Tecnologia                        | Uso                                                     |
+| --------------------------------- | ------------------------------------------------------- |
+| Node.js >=22.16, TypeScript e tsx | Execução, tipos, build e desenvolvimento                |
+| Baileys                           | WhatsApp e vinculação por QR code                       |
+| OpenAI Responses API              | Conversa, ferramentas e busca web opcional              |
+| Google Sheets API                 | Candidaturas completas                                  |
+| SQLite nativo                     | Propostas, histórico, deduplicação e diário de migração |
+| Cheerio, ipaddr.js, Zod e dotenv  | HTML, proteções de rede e configuração                  |
+| Vitest, ESLint e Prettier         | Testes e verificações de código                         |
 
-```text
-Você → WhatsApp → Aplicação ↔ OpenAI
-                      ├── Google Sheets: candidaturas
-                      ├── SQLite: histórico, propostas e deduplicação
-                      └── Leitura de links públicos
-```
+`src/domain/` contém agregados e regras; `src/application/`, handlers, DTOs e apresentação; `src/infrastructure/`, integrações e persistência. A entrada em `src/api/main.ts` inicia a classe `Bot`, em `src/api/bot.ts`, responsável pelo ciclo de vida; `src/api/configuration/dependency-injection.ts` monta as instâncias por factories privadas e contratos abstratos. Contratos técnicos compartilhados ficam em `src/shared-kernel/contracts/`; configuração, implementações técnicas e comandos auxiliares permanecem nos demais arquivos de `src/shared-kernel/`. A aplicação importa somente os contratos desse agrupamento. Testes ficam em `tests/` e ferramentas em `tooling/`. Veja [AGENTS.md](AGENTS.md) para contribuir.
 
-Exemplos de mensagens:
+## 🚀 Configuração inicial
 
-> Cadastre esta vaga: https://exemplo.com/vagas/123
->
-> Quais vagas estão pendentes no Brasil?
->
-> Quantas candidaturas estão com status Aplicado?
->
-> Atualize a vaga 00042 da Empresa Exemplo para Negativa.
-
-O modelo não possui ferramenta de gravação nem de confirmação. O código enviado diretamente pelo usuário é processado pela aplicação. Revise a proposta: interpretação e extração podem conter erros.
-
-## 🧰 Tecnologias usadas
-
-| Tecnologia                            | Papel no projeto                                                  |
-| ------------------------------------- | ----------------------------------------------------------------- |
-| Node.js e TypeScript                  | Execução, tipagem e compilação em módulos ESM                     |
-| OpenAI Responses API                  | Interpretação da conversa e chamadas de ferramentas               |
-| Baileys e qrcode-terminal             | Conexão ao WhatsApp e vinculação por QR code                      |
-| Google Sheets API                     | Consulta, cadastro e atualização de candidaturas                  |
-| SQLite nativo (`node:sqlite`)         | Persistência operacional local                                    |
-| Cheerio e ipaddr.js                   | Extração de HTML e suporte às proteções de rede                   |
-| Zod e dotenv                          | Validação e carregamento da configuração                          |
-| Pino                                  | Logger da integração WhatsApp                                     |
-| Vitest                                | Testes automatizados, incluindo arquitetura e integração simulada |
-| ESLint, Prettier e ferramentas locais | Verificação e aplicação das convenções de código                  |
-| tsx                                   | Execução de TypeScript durante o desenvolvimento                  |
-
-## 🚀 Instalação e configuração
-
-### Pré-requisitos
-
-- **Node.js >=22.16** e npm; a versão de referência está em [`.node-version`](.node-version). O projeto usa SQLite nativo e não roda em Node 20.
-- Chave da API da OpenAI e modelo com suporte à Responses API e function calling, definido explicitamente no ambiente.
-- Projeto Google Cloud com a Google Sheets API habilitada e uma conta de serviço com acesso à planilha.
-- Uma conta WhatsApp para vincular ao programa. Pode ser **sua própria conta**, tanto na conversa “Você” quanto no grupo configurado; o modo privado usa uma conta separada.
-
-No PowerShell:
+Requer Node compatível com [`.node-version`](.node-version), npm, chave OpenAI, conta WhatsApp e uma conta de serviço Google. No PowerShell:
 
 ```powershell
 npm ci
 Copy-Item .env.example .env
 ```
 
-Preencha o `.env` localmente:
+Habilite a **Google Sheets API**, salve o JSON da conta de serviço em `secrets/google-service-account.json` e compartilhe uma **cópia de teste da planilha** como Editor com seu `client_email`. Não é necessária a API do Drive.
 
-| Variável                         | Configuração                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------ |
-| `OPENAI_API_KEY`                 | Chave da API da OpenAI                                                               |
-| `OPENAI_MODEL`                   | Identificador do modelo disponível na sua conta                                      |
-| `LINK_WEB_SEARCH_ENABLED`        | `true` habilita busca paga após falhas elegíveis da leitura direta; padrão `false`   |
-| `AUTHORIZED_PHONE`               | Lista de números autorizados, separados por vírgula, com país e DDD, somente dígitos |
-| `WHATSAPP_MODE`                  | `self` (padrão), `private` ou `group`                                                |
-| `WHATSAPP_GROUP_ID`              | ID completo do grupo, terminado em `@g.us`; obrigatório no modo `group`              |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Caminho do JSON da conta de serviço                                                  |
-| `GOOGLE_SPREADSHEET_ID`          | ID da sua cópia de teste da planilha; substitua o valor do exemplo                   |
-| `GOOGLE_SHEET_NAME`              | Nome exato da aba; opcional quando só existe uma aba compatível                      |
-| `DATABASE_PATH`                  | Banco operacional; padrão `./data/bot.sqlite`                                        |
-| `WHATSAPP_AUTH_DIR`              | Diretório da sessão; padrão `./data/whatsapp`                                        |
+Preencha o `.env` conforme [`.env.example`](.env.example):
 
-### Preparar o Google Sheets
+| Variáveis                            | Configuração                                                          |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`     | Chave e modelo com Responses API e ferramentas                        |
+| `AUTHORIZED_PHONE`                   | Números autorizados separados por vírgula, com país e DDD, só dígitos |
+| `WHATSAPP_MODE`                      | `self` (padrão), `private` ou `group`                                 |
+| `WHATSAPP_GROUP_ID`                  | ID terminado em `@g.us`, obrigatório em `group`                       |
+| `GOOGLE_APPLICATION_CREDENTIALS`     | Caminho do JSON da conta de serviço                                   |
+| `GOOGLE_SPREADSHEET_ID`              | ID da sua planilha; substitua o exemplo                               |
+| `GOOGLE_APPLICATIONS_SHEET_NAME`     | Padrão `CandidaturasV2`                                               |
+| `DATABASE_PATH`, `WHATSAPP_AUTH_DIR` | Padrões `./data/bot.sqlite` e `./data/whatsapp`                       |
+| `LINK_WEB_SEARCH_ENABLED`            | Busca paga alternativa; padrão `false`                                |
 
-1. Habilite a **Google Sheets API** no projeto Google Cloud.
-2. Crie uma conta de serviço, sem papéis administrativos nem delegação de domínio.
-3. Salve sua chave JSON em `secrets/google-service-account.json`.
-4. Compartilhe uma **cópia de teste da planilha**, como Editor, com o `client_email` da conta de serviço.
-5. Configure no `.env` o caminho da chave e o ID da cópia.
+### Preparar ou migrar as abas
 
-O cliente usa o escopo `https://www.googleapis.com/auth/spreadsheets`. A API do Drive não é necessária; um link compartilhado sozinho não autentica o bot.
-
-Os cabeçalhos devem ocupar **A1:G1**, nesta ordem:
-
-| ID  | TÍTULO | REGIÃO | EMPRESA | CONSULTORIA | STATUS | LINK |
-| --- | ------ | ------ | ------- | ----------- | ------ | ---- |
-
-| Campo            | Valores e regras                                                                                                |
-| ---------------- | --------------------------------------------------------------------------------------------------------------- |
-| ID               | Opcional; mantenha como texto para preservar zeros à esquerda                                                   |
-| TÍTULO e EMPRESA | Textos obrigatórios                                                                                             |
-| REGIÃO           | `Brasil`, `América do Norte` ou `EMEA`                                                                          |
-| CONSULTORIA      | `Sim` ou `Não`                                                                                                  |
-| STATUS           | `Não se aplica`, `Pendente`, `Aplicado`, `Negativa` ou `Positiva`; padrão `Pendente` quando omitido no cadastro |
-| LINK             | URL HTTP ou HTTPS obrigatória                                                                                   |
-
-Linhas vazias são ignoradas. A linha de orientações do template é preservada quando reconhecida na linha 2. Um registro preenchido inválido interrompe a leitura com indicação da linha a corrigir.
-
-### Leitura alternativa de vagas
-
-O leitor tenta primeiro baixar o HTML público, sem executar JavaScript. Opcionalmente, o bot pode usar a busca web da OpenAI quando a leitura direta recebe HTTP 403, 429, 5xx, timeout ou falha temporária de conexão:
-
-```dotenv
-OPENAI_MODEL=gpt-6-luna
-LINK_WEB_SEARCH_ENABLED=true
-```
-
-A alternativa usa `OPENAI_MODEL` e a mesma chave da API; o modelo precisa suportar `web_search` na Responses API. O padrão é `false`. Reinicie o bot após mudar o `.env`; use `false` para desativar a busca sem alterar a leitura direta.
-
-Cada busca tem **custo adicional de ferramenta e tokens**, descontado do saldo da API. O bot limita a uma requisição de busca por URL por mensagem, com uma chamada de ferramenta, contexto `low`, raciocínio `low`, até 2.000 tokens de saída, prazo de 30 segundos e sem repetição automática. Esses controles não fixam o preço por vaga nem estabelecem um limite financeiro mensal. Consulte os [preços atuais da API](https://developers.openai.com/api/docs/pricing).
-
-A pesquisa recebe somente a URL e instruções de extração, sem histórico da conversa, números de telefone ou dados da planilha. O domínio é restringido ao hostname enviado. O resultado só é aceito com citação da **mesma URL**, confirmada pelos metadados das fontes consultadas; a comparação ignora fragmentos, mas preserva caminho e parâmetros. Outro anúncio ou outra página da empresa não substituem o link original. Uma citação validada identifica a fonte, mas não garante que a síntese esteja completa, correta ou atualizada: revise a proposta e informe dados ausentes ou contraditórios.
-
-O resultado é uma síntese de busca, não o HTML original. Ele continua sendo tratado como dado não confiável e nunca autoriza gravações. Se a fonte não puder ser validada, o modelo não concluir ou a busca estiver indisponível/sem créditos, o bot pede os dados por texto e informa o motivo. A busca pode não recuperar vagas bloqueadas ou removidas.
-
-Não há pesquisa para endereços privados, URLs inválidas, certificados inválidos, redirecionamentos inseguros, páginas grandes demais, formatos incompatíveis ou HTTP 401, 404 e 410. DNS e redirecionamentos continuam sujeitos às proteções existentes; a URL é validada novamente antes de ser enviada ao serviço. HTML 200 lido com dados insuficientes mantém o pedido de informações ao usuário.
-
-O cache de busca fica apenas em memória, com até 100 entradas e remoção das menos usadas: sucessos duram 15 minutos e falhas, 5 minutos. Repetições na mesma mensagem reutilizam a primeira tentativa mesmo após esse prazo; mensagens seguintes podem consultar novamente após a expiração. Reiniciar o processo limpa o cache. Nenhuma tabela nova é criada no SQLite. Nos próximos pedidos, a leitura direta é feita novamente antes de aproveitar a busca em cache, preservando a validação de segurança atual.
-
-O evento `link_web_search` registra apenas resultado, duração, tentativas de requisição e, quando disponíveis, chamadas de busca e tokens reportados pela API. A ausência de contagem/tokens após uma falha significa que o servidor não informou o consumo; não significa custo zero. O log não inclui URL, conteúdo ou credenciais.
-
-### Vincular e executar
-
-```powershell
-npm run dev
-```
-
-O bot verifica acesso e cabeçalhos da planilha antes de exibir o QR code. Escaneie-o no WhatsApp da **conta que será usada pelo programa**, em **Aparelhos conectados**. Para usar seu número atual, vincule sua própria conta e inclua esse número em `AUTHORIZED_PHONE`.
-
-#### Escolher onde conversar
-
-Os modos são exclusivos: apenas o destino previsto pelo modo selecionado será atendido. O prefixo `!tracker` é exigido apenas no grupo, como alternativa à menção ao bot.
-
-| Modo      | Comportamento                                                                                                                                                                                       |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `self`    | Responde somente às mensagens que você envia na conversa “Você”, pela conta vinculada e autorizada. Ignora seus envios para outros contatos e grupos.                                               |
-| `private` | Usa uma conta separada e responde às mensagens privadas dos números autorizados. Ignora grupos e mensagens enviadas pela própria conta vinculada.                                                   |
-| `group`   | Responde somente no grupo configurado, a pedidos de números autorizados iniciados por `!tracker` ou com menção real à conta vinculada. Aceita seus próprios comandos quando a conta do bot é a sua. |
-
-Todas as respostas começam com `🤖 Tracker`. Cada parte de uma resposta longa recebe essa marca, que impede o processamento dos ecos do bot mesmo após reiniciar. Mensagens históricas/offline recebidas como `append` não são executadas; envie um novo comando após a conexão.
-
-Para conversar consigo mesmo:
-
-```dotenv
-AUTHORIZED_PHONE=5511999999999
-WHATSAPP_MODE=self
-```
-
-Para usar um grupo com seu próprio número e, opcionalmente, outros participantes autorizados:
-
-```dotenv
-AUTHORIZED_PHONE=5511999999999,5511888888888
-WHATSAPP_MODE=group
-WHATSAPP_GROUP_ID=120363123456789@g.us
-```
-
-Inclua seu número na lista e substitua os exemplos pelos valores reais. Cada item deve conter país e DDD, sem `+`, espaços internos ou pontuação. Um único número continua válido; espaços ao redor das vírgulas e números repetidos são normalizados.
-
-O ID do grupo é o **JID**, não o nome nem o link de convite. Para descobri-lo:
-
-1. Vincule sua própria conta inicialmente no modo `self`, usando `npm run dev` e o QR code.
-2. Encerre o bot com `Ctrl+C`. A conta vinculada deve participar do grupo desejado.
-3. Execute `npm run whatsapp:groups`. O comando usa a sessão existente e lista nomes e IDs dos grupos no terminal, sem enviar mensagens de conversa nem acessar a planilha.
-4. Copie o `id` correto para `WHATSAPP_GROUP_ID`, selecione `WHATSAPP_MODE=group` e execute `npm run dev` novamente.
-
-No grupo, envie por exemplo:
+O acompanhamento usa uma única raiz `JobApplication`, contendo `Opportunity` como
+objeto de valor, e um repository. `ChangeProposal` permanece como agregado separado.
+A aba ativa, configurada por `GOOGLE_APPLICATIONS_SHEET_NAME` (padrão
+`CandidaturasV2`), possui oito colunas nesta ordem:
 
 ```text
-!tracker Quais vagas estão pendentes?
-!tracker Cadastre esta vaga: https://exemplo.com/vagas/123
-!tracker confirmar ABCDEF
-!tracker cancelar
-!tracker reconciliar
-!tracker encerrar ABCDEF
+APPLICATION_ID, EXTERNAL_ID, TITLE, REGION, COMPANY, CONSULTANCY, STATUS, LINK
 ```
 
-Substitua `ABCDEF` pelo código atual recebido. Também é possível selecionar a conta vinculada no seletor de menções do WhatsApp e enviar, por exemplo, `@conta confirmar ABCDEF`. Digitar apenas o número como texto não cria uma menção. Como a conta do bot será a sua, o prefixo `!tracker` permite enviar seus comandos sem mencionar a si mesmo.
-
-**Todos os números autorizados compartilham a mesma planilha, histórico e proposta pendente.** Qualquer um deles pode corrigir, cancelar ou confirmar a proposta atual com seu código. Não há isolamento por pessoa. No modo de grupo, todos os participantes veem as respostas, mesmo os que não podem enviar comandos. O bot não responde a pedidos sem gatilho ou de números não autorizados.
-
-Para mudar de conta no futuro, pare o bot e configure outro `WHATSAPP_AUTH_DIR`, como `./data/whatsapp-outra-conta`, antes de escanear o QR com a nova conta. Selecione `private` para uma conta separada ou `group` para usá-la no grupo. Preserve `DATABASE_PATH` e a configuração do Sheets para continuar com os mesmos dados. Pendências continuam existentes; confira-as ao trocar de modo ou conta.
-
-Para executar a versão compilada:
-
-```powershell
-npm run build
-npm start
-```
-
-Encerre com `Ctrl+C`: o processo deixa de receber novos eventos, conclui a fila e fecha os recursos. A sessão permanece no diretório configurado para as próximas conexões.
-
-## ⌨️ Comandos
-
-| Comando                   | Finalidade                                                             |
-| ------------------------- | ---------------------------------------------------------------------- |
-| `npm ci`                  | Instalar as versões registradas em `package-lock.json`                 |
-| `npm run dev`             | Executar TypeScript com reinício ao editar                             |
-| `npm run whatsapp:groups` | Listar nomes e IDs dos grupos da sessão já vinculada, com o bot parado |
-| `npm run build`           | Compilar a aplicação em `dist/`                                        |
-| `npm start`               | Executar `dist/main.js`                                                |
-| `npm run typecheck`       | Verificar tipos do código e dos testes                                 |
-| `npm run lint`            | Verificar estilo e restrições de dependência                           |
-| `npm run format`          | Aplicar Prettier e correções de estilo do ESLint                       |
-| `npm run format:check`    | Verificar o resultado da mesma rotina sem escrever                     |
-| `npm test`                | Executar os testes automatizados                                       |
-| `npm run test:watch`      | Executar testes em modo de observação                                  |
-| `npm run check`           | Executar tipos, lint, formatação, testes e build                       |
-
-Use a rotina de formatação do projeto: executar apenas Prettier não aplica todas as convenções locais.
-
-## ✅ Validações
-
-### Automatizadas
-
-Execute antes de entregar alterações:
-
-```powershell
-npm run check
-```
-
-Os testes usam **Vitest**, portas em memória, APIs simuladas e SQLite temporário. Não enviam mensagens nem alteram planilhas reais. Não há limiar de cobertura configurado.
-
-A suíte cobre regras de candidaturas, confirmação, cancelamento, expiração, correções, duplicidades, mensagens repetidas, retomada após reinício, alterações e ordenação da planilha, falhas externas, contratos dos adaptadores, autorização e limites da leitura de links. Testes de arquitetura verificam dependências voltadas para dentro e ausência de ciclos.
-
-As ferramentas de estilo também possuem testes em `tests/tooling/`. O resultado automatizado não comprova autenticação, conexão ou comportamento dos serviços reais.
-
-### Manual, antes do uso real
-
-- [ ] Configurar credenciais e uma cópia de teste da planilha.
-- [ ] Executar `npm run check`, iniciar o bot e vincular a conta pelo QR.
-- [ ] Consultar vagas, cadastrar uma vaga e conferir proposta e confirmação.
-- [ ] Conferir valores, ID, formatação, validações de células e ausência de duplicidades.
-- [ ] Editar um status e verificar que só as células esperadas mudaram.
-- [ ] Corrigir uma proposta, confirmar com o novo código e testar `cancelar`.
-- [ ] Reiniciar com proposta pendente e conferir recuperação e reconexão.
-- [ ] Conferir que números fora de `AUTHORIZED_PHONE` não provocam respostas nem alterações.
-- [ ] No modo `self`, testar a conversa “Você” e conferir que envios para outros contatos e grupos são ignorados.
-- [ ] No modo `group`, testar `!tracker`, menção, confirmação com prefixo, remetentes não autorizados e outros grupos. Conferir que respostas do bot não geram ciclos.
-- [ ] Configurar a planilha definitiva após concluir essas verificações.
-
-Essa etapa exige credenciais e interação com o WhatsApp. Registre separadamente o que foi validado com serviços reais.
-
-## 🧱 Estrutura e arquitetura
+Também são aceitos os cabeçalhos em português, na mesma ordem:
 
 ```text
-src/
-  domain/         Regras e validação de candidaturas
-  application/    Casos de uso, portas e processamento de mensagens
-  adapters/
-    google/       Sheets API e mapeamento de células
-    openai/       Responses API e ferramentas do modelo
-    whatsapp/     Baileys, autorização e conexão
-    sqlite/       Histórico, propostas e deduplicação
-    links/        Leitura de HTML público e proteções de rede
-    presentation/ Respostas apresentadas ao usuário
-  bootstrap/      Configuração, relógio, códigos e lock de processo
-  main.ts         Composição e inicialização
-tests/            Domínio, aplicação, adaptadores, arquitetura e integração simulada
-tooling/          Rotina de formatação e regras locais de estilo
+ID, ID EXTERNO, TÍTULO, REGIÃO, EMPRESA, CONSULTORIA, STATUS, LINK
 ```
 
-As dependências apontam **dos adaptadores para a aplicação e o domínio**. O núcleo não importa SDKs, SQLite, variáveis de ambiente ou relógio global; recebe as capacidades externas por interfaces. Isso permite testar regras em memória e substituir integrações sem mudar o domínio.
+Nessa estrutura de oito colunas, `ID` é a identidade interna da candidatura;
+`ID EXTERNO` é o identificador publicado pela empresa. Os adaptadores reconhecem
+cabeçalhos com variações de capitalização, espaços nas extremidades e Unicode
+equivalente, sem renomear as colunas. O formato antigo de sete colunas não é
+reinterpretado automaticamente.
 
-O estilo usa dois espaços, aspas simples, ausência de ponto e vírgula, blocos expandidos, imports no início e exports no final. Veja [AGENTS.md](AGENTS.md) e as configurações do ESLint e Prettier para as demais convenções.
+Regiões e status podem conter os emojis usados nas mensagens, como `⚽ Brasil`
+e `🚨 PENDENTE`; os valores simples continuam aceitos, assim como `Sim`/`SIM` e
+`Não`/`NÃO` na consultoria. Emojis desconhecidos ou contraditórios são rejeitados.
+O domínio mantém os valores canônicos. Novos registros e campos alterados usam
+emojis para região/status e caixa alta para status/consultoria. Células sem mudança
+de conteúdo preservam seu texto e sua formatação, mesmo com apresentação diferente.
+O destino da migração aceita essas representações sem reescrever cabeçalhos existentes;
+a criação explícita de uma aba continua usando os cabeçalhos em inglês.
 
-## 🛡️ Confirmação, recuperação e segurança
+`APPLICATION_ID` é a identidade interna estável. `EXTERNAL_ID` é o identificador
+opcional publicado pela empresa e preserva zeros à esquerda. Instalações novas
+podem criar essa aba vazia com os cabeçalhos acima. O preflight não cria abas nem
+faz fallback para formatos anteriores.
 
-Os comandos abaixo são processados diretamente, sem chamadas ao agente. Use o prefixo `!tracker` na conversa ou no grupo configurado, por exemplo `!tracker verificar 00042`.
+Para converter as duas abas da versão anterior (`Oportunidades` e `Candidaturas`),
+pare o bot, resolva propostas pendentes na versão anterior e faça backup das duas
+abas e do SQLite (incluindo seu diário). Configure o destino novo, diferente das
+origens, mantendo o mesmo banco. Primeiro simule:
 
-| Comando           | Efeito                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `verificar ID`    | Busca uma vaga pelo ID exato e apresenta todos os seus campos                                                                  |
-| `listar [STATUS]` | Lista todas as vagas e sua contagem, sem limite de 40; filtra pelo status opcional, ignorando caixa e espaços nas extremidades |
-| `contar [STATUS]` | Retorna somente a contagem de vagas, com o mesmo filtro opcional de `listar`                                                   |
-| `aplicar ID`      | Prepara a mudança para ✨ APLICADO                                                                                             |
-| `aprovar ID`      | Prepara a mudança para 🎉 POSITIVA                                                                                             |
-| `rejeitar ID`     | Prepara a mudança para 🤡 NEGATIVA                                                                                             |
-| `help` ou `ajuda` | Mostra os comandos, sintaxe e descrição                                                                                        |
+```powershell
+npm run migrate:aggregates -- --source-opportunities Oportunidades --source-applications Candidaturas
+```
 
-Exemplo de filtro: `!tracker listar não se aplica`. Os comandos de status exigem confirmação com código antes de gravar. IDs repetidos exigem selecionar a vaga pela conversa. Listagens longas são divididas em mensagens pelo adaptador do WhatsApp. Outros pedidos são encaminhados ao agente.
+Após conferir a simulação e o backup, execute explicitamente:
 
-| Mensagem           | Efeito                                                       |
-| ------------------ | ------------------------------------------------------------ |
-| `confirmar ABCDEF` | Autoriza a proposta atual com o código recebido              |
-| `cancelar`         | Descarta uma proposta ainda não executada                    |
-| `reconciliar`      | Relê a planilha para reconciliar uma gravação incerta        |
-| `encerrar ABCDEF`  | Encerra uma pendência incerta após o fluxo de revisão manual |
+```powershell
+npm run migrate:aggregates -- --source-opportunities Oportunidades --source-applications Candidaturas --execute --backup-confirmed
+```
 
-Responder apenas `sim` não autoriza gravações. Corrigir uma proposta gera outro código. Se o resultado de uma escrita for incerto, a intenção permanece no SQLite, inclusive após reinício, e não é repetida automaticamente.
+`--backup-confirmed` é a declaração do operador de que o backup foi realizado;
+o comando não cria esse backup. O lock exige bot parado. A conversão preserva cada
+`APPLICATION_ID`, registra o antigo `OPPORTUNITY_ID` apenas no manifesto versão 2
+e persiste o plano antes da criação da aba ou da primeira escrita.
 
-Nesse caso, envie `reconciliar`. Se a incerteza persistir, confira a planilha manualmente e envie `cancelar` para receber o código de `encerrar ABCDEF`. Encerrar libera novos pedidos sem repetir a escrita anterior nem declarar seu sucesso ou falha.
+Uma retomada usa os mesmos argumentos e banco, reconhece registros já verificados
+e bloqueia origem alterada, destinos incompatíveis, órfãos, duplicidade ou migração
+versão 1 incompleta relacionada às origens. As abas antigas permanecem intactas.
+O formato anterior de sete colunas não é aceito por esse comando. Não há conversão
+automática de propostas versão 1 nem sincronização entre abas.
 
-Antes de editar, o bot relê a planilha e identifica o registro pelos dados completos. Mudanças desde a proposta exigem nova confirmação. **Evite editar ou ordenar manualmente durante uma confirmação:** não há transação conjunta entre Sheets e SQLite nem comparação condicional de células; uma alteração concorrente ainda pode ocorrer entre leitura e escrita.
+Somente após a conversão verificada, inicie esta versão apontando para o destino
+novo. Veja [os contratos e limites da unificação](docs/unificacao-acompanhamento.md).
 
-Novos registros usam Status e Consultoria em **negrito e caixa alta**. Status recebe as cores da paleta do Sheets: `🧐 NÃO SE APLICA` em cinza-claro-3 sobre roxo padrão; `✨ APLICADO` em preto sobre amarelo-claro-1; `🤡 NEGATIVA` em cinza-claro-3 sobre vermelho-escuro-1; `🎉 POSITIVA` em preto sobre verde. `🚨 PENDENTE` usa preto sobre branco. Região recebe os prefixos `⚽ Brasil`, `🍟 América do Norte` e `🥖 EMEA`. Edições aplicam esse padrão apenas aos campos alterados; registros antigos continuam legíveis sem migração.
+Regiões: `Brasil`, `América do Norte`, `EMEA`. Consultoria: `Sim` ou `Não`. Status: `Não se aplica`, `Pendente`, `Aplicado`, `Negativa`, `Positiva`. O cadastro exige título, região, empresa, consultoria e link; status inicial é `Pendente`.
 
-Os valores continuam sendo enviados como `RAW`. A formatação é uma chamada separada, limitada às células gravadas; uma falha nessa etapa pode deixar os dados salvos sem o estilo. A reconciliação verifica os dados e evita repetir a inclusão, mas não verifica nem reaplica a formatação.
+### Vincular o WhatsApp
 
-Outras proteções e limites:
+Execute `npm run dev` e escaneie o QR em **Aparelhos conectados**. O bot valida a planilha antes de conectar.
 
-- Valores são enviados ao Sheets como `RAW`; apenas células alteradas são atualizadas, preservando cabeçalhos e formatação existente. Confira a herança de estilos nas novas linhas.
-- Páginas e células são dados não confiáveis. A leitura de links possui proteções contra SSRF; páginas com login, bloqueios ou conteúdo dependente de JavaScript podem exigir dados copiados para a conversa.
-- `.env`, `secrets/`, `data/`, bancos e logs são excluídos pelo `.gitignore`. Não publique chaves, QR codes, sessão ou mensagens pessoais.
-- O SQLite armazena conteúdo pessoal. Proteja o diretório e os backups. O contexto usa as últimas 20 mensagens; registros concluídos de deduplicação com mais de 30 dias são removidos na inicialização. Pendências incertas exigem resolução explícita.
-- O terminal do bot registra eventos operacionais e o QR de vinculação, sem payloads pessoais ou segredos. O comando explícito `whatsapp:groups` lista nomes e IDs dos seus grupos apenas no terminal local.
+`Bot iniciado` confirma a inicialização da aplicação. Aguarde `WhatsApp conectado`
+para confirmar a conexão. Se houver interrupção, o aviso informa o código, uma
+descrição do motivo e o intervalo até a próxima tentativa. Esses avisos não incluem
+o conteúdo do erro retornado pelo provedor, mensagens ou credenciais.
 
-## 📦 Operação e hospedagem
+Antes de abrir o socket, o serviço consulta a revisão do cliente recomendada na
+referência pública do Baileys, com timeout de 10 segundos. A revisão é informada
+no terminal. Se a consulta falhar ou retornar um formato inválido, há um aviso
+explícito e o serviço usa a versão incluída na biblioteca. A sessão existente é
+reutilizada. O código 405 pode indicar que a revisão anunciada foi recusada;
+a confirmação da recuperação é a mensagem `WhatsApp conectado`.
 
-Use **uma instância por banco e diretório de sessão**. O banco possui lock de processo; não compartilhe SQLite por sistema de arquivos de rede. Locks de processos encerrados podem ser recuperados no mesmo computador. Antes de remover um lock vindo de outro host, confirme que a instância original está parada.
+- **`self`:** use sua conta na conversa “Você”; inclua seu número entre os autorizados.
+- **`private`:** vincule uma conta separada e converse com ela pelo número autorizado.
+- **`group`:** configure um grupo específico. Com sessão vinculada e bot parado, `npm run whatsapp:groups` lista os IDs. Use `!tracker` antes de cada pedido ou mencione a conta vinculada pelo seletor do WhatsApp.
 
-Não há deploy configurado. Para hospedar, use Node compatível, execute o build, forneça variáveis por secrets do provedor e mantenha armazenamento persistente para banco e sessão. Pare a instância local antes de transferir os dados e copie-os com o processo desligado. Execute uma única réplica.
+Todos os autorizados compartilham **planilha, histórico e proposta pendente**; qualquer um pode confirmá-la com o código. No grupo, todos os participantes veem as respostas.
 
-Se a sessão for encerrada pelo WhatsApp, pare o bot, confira o vínculo em Aparelhos conectados e mova o diretório de autenticação para um backup protegido antes de vincular novamente. Preserve o banco e suas pendências.
+## 💬 Comandos na conversa
 
-Baileys é uma integração não oficial e sua versão de pré-lançamento está fixada no lockfile. Atualizações exigem nova validação da conexão.
+Exemplos abaixo usam o prefixo obrigatório para comandos em grupo; em `self` e `private`, envie apenas o texto após `!tracker`.
+
+| Mensagem                                                     | Ação                                            |
+| ------------------------------------------------------------ | ----------------------------------------------- |
+| `!tracker Cadastre esta vaga: https://exemplo.com/vagas/123` | Preparar cadastro pelo assistente               |
+| `!tracker verificar 00042`                                   | Consultar pelo ID externo exato                 |
+| `!tracker listar pendente` / `!tracker contar aplicado`      | Listar ou contar; status é opcional             |
+| `!tracker aplicar 00042`                                     | Propor status Aplicado                          |
+| `!tracker aprovar 00042` / `!tracker rejeitar 00042`         | Propor Positiva ou Negativa                     |
+| `!tracker confirmar ABCDEF`                                  | Gravar a proposta com o código atual            |
+| `!tracker cancelar`                                          | Cancelar proposta preparada                     |
+| `!tracker reconciliar`                                       | Conferir gravação incerta sem repeti-la         |
+| `!tracker encerrar ABCDEF`                                   | Liberar pendência após revisão manual orientada |
+| `!tracker help`                                              | Exibir ajuda                                    |
+
+As listagens mostram **ID interno** (coluna `ID`/`APPLICATION_ID`) e **ID externo**
+(coluna `ID EXTERNO`/`EXTERNAL_ID`) separadamente. Se o identificador da empresa
+estiver vazio, aparece `ID externo: (não informado)`; a identidade interna continua
+visível. Os comandos `verificar`, `aplicar`, `aprovar` e `rejeitar` continuam usando
+exclusivamente o ID externo. Para selecionar por ID interno, use a conversa com o
+assistente, que consulta os registros antes de preparar alterações.
+
+Responder `sim` não confirma. Correções geram novo código. Se uma escrita ficar incerta, use `reconciliar`; se necessário, confira a planilha e envie `cancelar` para obter o código de encerramento. Encerrar não desfaz a operação nem comprova sucesso ou falha.
+
+### Leitura de links
+
+O bot lê HTML público sem executar JavaScript. `LINK_WEB_SEARCH_ENABLED=true` permite busca OpenAI após falhas elegíveis, como 403, 429, 5xx e timeout; requer modelo com `web_search` e tem **custo adicional**. Reinicie após mudar o ambiente.
+
+A busca recebe a URL sem histórico e exige fonte correspondente ao link original. Possui limites e cache em memória, mas não estabelece orçamento mensal. Proteções SSRF continuam ativas. Se a leitura falhar ou faltar informação, forneça os dados por texto e revise a proposta.
+
+## ⌨️ Desenvolvimento e validações
+
+| Comando                                   | Finalidade                                             |
+| ----------------------------------------- | ------------------------------------------------------ |
+| `npm ci` / `npm run dev`                  | Instalar dependências / desenvolver com reinício       |
+| `npm run build` / `npm start`             | Compilar em `dist/` / executar compilado               |
+| `npm run typecheck` / `npm run lint`      | Verificar tipos / lint                                 |
+| `npm run format` / `npm run format:check` | Aplicar / verificar Prettier e regras locais do ESLint |
+| `npm test` / `npm run test:watch`         | Testar com Vitest / observar alterações                |
+| `npm run check`                           | Tipos, lint, formatação, testes e build                |
+
+Os testes usam portas em memória, SQLite temporário e APIs simuladas. Cobrem regras, autorização, confirmação, expiração, deduplicação, falhas externas, reconciliação e arquitetura. Não há limiar de cobertura nem acesso a planilhas ou mensagens reais nos testes.
+
+A estrutura por camadas e a matriz de comportamentos estão em [tests/README.md](tests/README.md). Os cenários E2E futuros, suas prioridades e os requisitos de ambiente estão em [tests/e2e/README.md](tests/e2e/README.md).
+
+Antes do uso definitivo, execute `npm run check` e valide numa cópia da planilha: consulta, cadastro, edição, correção de proposta, cancelamento, recuperação após reinício e rejeição de remetente não autorizado. Confira dados e formatação. Testes simulados não comprovam conexão com os serviços reais.
+
+## 🛡️ Dados e operação
+
+- Preserve IDs e referências. Escritas usam `RAW` e atualizam somente células alteradas. Não há transação entre Sheets e SQLite: evite edições manuais durante confirmações; resultados parciais exigem reconciliação.
+- Não publique `.env`, JSON de credenciais, QR codes, sessão ou banco. Páginas e células são dados não confiáveis; proteja também os backups e o histórico pessoal no SQLite.
+- Execute uma instância por banco/sessão. Pare com `Ctrl+C`; transfira dados somente com o processo desligado e mantenha armazenamento persistente.
+- Baileys é uma integração não oficial; atualizações exigem validar novamente a conexão.
+
+Para VPS, consulte o [guia do Lightsail](deploy/README.md). O bootstrap prepara o ambiente e deixa o serviço parado e desabilitado; publicação, credenciais e transferência dos dados são etapas separadas.
