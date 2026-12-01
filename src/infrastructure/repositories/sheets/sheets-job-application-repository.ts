@@ -9,7 +9,9 @@ import {
   applicationFromRow,
   applicationToRow,
 } from './adapters/application-row.js'
-import { SheetTable } from './sheet-table.js'
+import { SheetTable, type TableRecord } from './sheet-table.js'
+import { normalizeApplicationHeaders } from './adapters/application-headers.js'
+import { normalizeApplicationCells } from './adapters/application-cell.js'
 
 class SheetsJobApplicationRepository implements IJobApplicationRepository {
   private readonly _table: SheetTable
@@ -18,7 +20,9 @@ class SheetsJobApplicationRepository implements IJobApplicationRepository {
     this._table = new SheetTable(
       service,
       title,
-      APPLICATION_HEADERS
+      APPLICATION_HEADERS,
+      normalizeApplicationHeaders,
+      normalizeApplicationCells,
     )
   }
 
@@ -36,7 +40,7 @@ class SheetsJobApplicationRepository implements IJobApplicationRepository {
 
   async list(): Promise<JobApplication[]> {
     const applications = (await this._table.read()).map((record) =>
-      applicationFromRow(record.cells),
+      this.fromRecord(record),
     )
 
     this.validateUnique(applications)
@@ -51,6 +55,20 @@ class SheetsJobApplicationRepository implements IJobApplicationRepository {
 
     this.validateUnique([...others, application])
     await this._table.save(application.id, applicationToRow(application))
+  }
+
+  private fromRecord(record: TableRecord): JobApplication {
+    try {
+      return applicationFromRow(record.cells)
+    } catch (error) {
+      if (error instanceof BusinessError) {
+        throw new BusinessError(
+          `${error.message} Linha ${record.row} da planilha.`,
+        )
+      }
+
+      throw error
+    }
   }
 
   private validateUnique(applications: readonly JobApplication[]): void {

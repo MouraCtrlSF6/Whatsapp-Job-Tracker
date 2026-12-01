@@ -6,11 +6,25 @@ interface TableRecord {
   readonly cells: readonly string[]
 }
 
+function unchangedHeaders(headers: readonly unknown[]): readonly unknown[] {
+  return headers
+}
+
+function unchangedCells(cells: readonly string[]): readonly string[] {
+  return cells
+}
+
 class SheetTable {
   constructor(
     private readonly _service: ISpreadsheetsService,
     private readonly _title: string,
     private readonly _headers: readonly string[],
+    private readonly _normalizeHeaders: (
+      headers: readonly unknown[],
+    ) => readonly unknown[] = unchangedHeaders,
+    private readonly _normalizeCells: (
+      cells: readonly string[],
+    ) => readonly string[] = unchangedCells,
   ) {}
 
   get range(): string {
@@ -18,9 +32,13 @@ class SheetTable {
   }
 
   async read(): Promise<TableRecord[]> {
-    const rows = await this._service.values(this.range)
+    const rows = await this._service.values(
+      `'${this._title.replace(/'/g, "''")}'`,
+    )
 
-    if (!this._headers.every((header, index) => rows[0]?.[index] === header)) {
+    const headers = this._normalizeHeaders(rows[0] ?? [])
+
+    if (!this._headers.every((header, index) => headers[index] === header)) {
       throw new BusinessError(
         `Cabeçalhos inválidos na aba ${this._title}. Execute a migração antes de iniciar.`,
       )
@@ -58,6 +76,16 @@ class SheetTable {
   }
 
   private validateIdentities(records: readonly TableRecord[]): void {
+    const missing = records
+      .filter((record) => record.cells[0]?.trim() === '')
+      .map((record) => record.row)
+
+    if (missing.length > 0) {
+      throw new BusinessError(
+        `IDs ausentes nas linhas ${missing.join(', ')} da aba ${this._title}.`,
+      )
+    }
+
     const ids = new Set(records.map((record) => record.cells[0]))
 
     if (ids.size !== records.length) {
@@ -80,8 +108,12 @@ class SheetTable {
   }
 
   private changes(before: TableRecord, cells: readonly string[]) {
+    const previous = this._normalizeCells(before.cells)
+
+    const next = this._normalizeCells(cells)
+
     return cells.flatMap((value, index) => {
-      if (value === before.cells[index]) {
+      if (next[index] === previous[index]) {
         return []
       }
 

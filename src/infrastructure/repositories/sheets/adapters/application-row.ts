@@ -5,19 +5,16 @@ import {
   Consultancy,
   JobRegion,
 } from '../../../../domain/job-applications/opportunity-values.js'
+import { APPLICATION_HEADERS } from './application-headers.js'
+import {
+  normalizeApplicationCells,
+  regionCell,
+  statusCell,
+} from './application-cell.js'
 
-const APPLICATION_HEADERS = [
-  'APPLICATION_ID',
-  'EXTERNAL_ID',
-  'TITLE',
-  'REGION',
-  'COMPANY',
-  'CONSULTANCY',
-  'STATUS',
-  'LINK',
-] as const
+function applicationFromRow(input: readonly string[]): JobApplication {
+  const cells = normalizeApplicationCells(input)
 
-function applicationFromRow(cells: readonly string[]): JobApplication {
   return JobApplicationFactory.rehydrate({
     id: cells[0]!,
     status: cells[6] as ApplicationStatus,
@@ -41,10 +38,10 @@ function applicationToRow(application: JobApplication): string[] {
     value.id,
     opportunity.externalId,
     opportunity.title,
-    opportunity.region,
+    regionCell(opportunity.region),
     opportunity.company,
-    opportunity.consultancy,
-    value.status,
+    opportunity.consultancy.toLocaleUpperCase('pt-BR'),
+    statusCell(value.status),
     opportunity.link,
   ]
 }

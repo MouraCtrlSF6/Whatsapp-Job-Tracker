@@ -83,3 +83,34 @@ describe('SheetTable', () => {
     },
   )
 })
+
+describe('comparação literal padrão dos cabeçalhos', () => {
+  it('não normaliza a capitalização sem um adaptador explícito', async () => {
+    const { service, table } = setup()
+
+    service.tables.set("Lucas' vagas", [
+      ['id', 'status'],
+      ['one', 'Pendente'],
+    ])
+    await expect(table.read()).rejects.toThrow('Cabeçalhos')
+    expect(service.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('diagnóstico de identidades ausentes', () => {
+  it('identifica todas as linhas vazias de ID sem escrever ou descartá-las', async () => {
+    const { service, table } = setup()
+
+    service.tables.set("Lucas' vagas", [
+      ['ID', 'STATUS'],
+      ['', 'Pendente'],
+      ['valid', 'Aplicado'],
+      ['  ', 'Pendente'],
+    ])
+    await expect(table.read()).rejects.toThrow(
+      "IDs ausentes nas linhas 2, 4 da aba Lucas' vagas.",
+    )
+    expect(service.append).not.toHaveBeenCalled()
+    expect(service.update).not.toHaveBeenCalled()
+  })
+})
