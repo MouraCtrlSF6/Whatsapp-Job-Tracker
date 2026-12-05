@@ -10,6 +10,8 @@ import type { IConversationHandler } from '../ports.js'
 import type { MessageLedger } from '../../infrastructure/persistence/sqlite/message-ledger.js'
 import type { MessageSender } from '../../infrastructure/services/whatsapp/message-sender.js'
 import { IMessageProcessor } from './imessage-processor.js'
+import type { BotReply } from '../dtos/bot-reply.js'
+import type { RegistrationCleanupService } from './registration-cleanup-service.js'
 
 class ProcessMessageService extends IMessageProcessor {
   private _processingQueue: Promise<void> = Promise.resolve()
@@ -21,6 +23,7 @@ class ProcessMessageService extends IMessageProcessor {
     private readonly _replyPresenter: ReplyPresenter,
     private readonly _messageSender: MessageSender,
     private readonly _operationalLogger: OperationalLogger,
+    private readonly _registrationCleanup?: RegistrationCleanupService,
   ) {
     super()
   }
@@ -41,8 +44,8 @@ class ProcessMessageService extends IMessageProcessor {
     const claim = this._messageLedger.claim(message.id)
 
     if (!claim.fresh) {
-      await this._messageSender.send(
-        message.replyTo,
+      await this.deliver(
+        message,
         claim.previous.reply ??
           'Este pedido foi interrompido antes de concluir. Envie reconciliar para conferir uma possível gravação; depois consulte a planilha.',
       )
@@ -50,27 +53,78 @@ class ProcessMessageService extends IMessageProcessor {
       return
     }
 
-    const reply = await this.answer(message.text)
+    const answer = await this.answer(message.text)
+
+    const reply = this._replyPresenter.present(answer)
+
+    this.prepareCleanup(message.id, answer)
 
     this._messageHistory.remember(message.text, reply)
     this._messageLedger.complete(message.id, reply)
-    await this._messageSender.send(message.replyTo, reply)
+    await this.deliver(message, reply)
   }
 
-  private async answer(text: string): Promise<string> {
+  private prepareCleanup(id: string, reply: BotReply): void {
+    try {
+      this._registrationCleanup?.prepare(id, reply)
+    } catch {
+      this._operationalLogger.error('registration_cleanup_prepare_failed')
+    }
+  }
+
+  private async deliver(
+    message: IncomingMessageDto,
+    text: string,
+  ): Promise<void> {
+    if (!this._registrationCleanup) {
+      await this._messageSender.send(message.replyTo, text)
+
+      return
+    }
+
+    await this._messageSender.send(
+      message.replyTo,
+      text,
+      (key) => {
+        if (key.remoteJid === message.replyTo) {
+          this._registrationCleanup!.record(message.id, key)
+        }
+      }
+    )
+
+    await this.cleanupDelivered(message.id)
+  }
+
+  private async cleanupDelivered(id: string): Promise<void> {
+    if (!this._messageSender.delete) {
+      return
+    }
+
+    try {
+      await this._registrationCleanup?.delivered(id, (key) =>
+        this._messageSender.delete!(key),
+      )
+    } catch {
+      this._operationalLogger.error('registration_cleanup_failed')
+    }
+  }
+
+  private async answer(text: string): Promise<BotReply> {
     try {
       const reply =
         text.length > 8000
           ? notice('Mensagem muito longa. Envie até 8.000 caracteres.')
           : await this._conversation.handle(text)
 
-      return this._replyPresenter.present(reply)
+      return reply
     } catch (error) {
       this._operationalLogger.error('conversation_failed')
 
-      return error instanceof BusinessError
-        ? error.message
-        : 'Não consegui concluir o pedido. Nenhum sucesso foi confirmado. Tente novamente; se havia uma confirmação, envie reconciliar.'
+      return notice(
+        error instanceof BusinessError
+          ? error.message
+          : 'Não consegui concluir o pedido. Nenhum sucesso foi confirmado. Tente novamente; se havia uma confirmação, envie reconciliar.',
+      )
     }
   }
 }
