@@ -10,6 +10,8 @@ import {
 } from '../../../../src/infrastructure/services/openai/openai-agent.js'
 import { TOOL_DEFINITIONS } from '../../../../src/infrastructure/services/openai/tool-definitions.js'
 import type { ToolExecutor } from '../../../../src/application/ports.js'
+import { setup } from '../../../support/conversation-fixture.js'
+import { RegistrationAction } from '../../../../src/application/dtos/registration-metadata.js'
 
 type Result = Pick<Response, 'output' | 'output_text' | 'status'>
 
@@ -35,6 +37,43 @@ const call = (name: string, args: string): Result => ({
 })
 
 describe('adaptador OpenAI Responses API', () => {
+  it('transporta a marca da ferramenta de cadastro sem propagá-la para consultas posteriores', async () => {
+    const { tools } = setup()
+
+    const client: ResponsesClient = {
+      create: vi
+        .fn()
+        .mockResolvedValueOnce(
+          call(ToolName.BeginRegistration, '{"newRegistration":false}'),
+        )
+        .mockResolvedValueOnce(textResponse('Qual é a empresa?'))
+        .mockResolvedValueOnce(textResponse('Consulta independente')),
+    }
+
+    const agent = new OpenAIAgent(client, 'configured-model')
+
+    expect(
+      await agent.answer(
+        {
+          text: 'Cadastre esta vaga',
+          history: [],
+        },
+        tools,
+      ),
+    ).toMatchObject({
+      registration: { action: RegistrationAction.Continue },
+    })
+    expect(
+      await agent.answer(
+        {
+          text: 'Outra consulta',
+          history: [],
+        },
+        tools,
+      ),
+    ).not.toHaveProperty('registration')
+  })
+
   const request = {
     text: 'Consulte vagas',
     history: [
@@ -98,6 +137,7 @@ describe('adaptador OpenAI Responses API', () => {
       'Nos argumentos das ferramentas, use sempre os valores originais',
     )
     expect(TOOL_DEFINITIONS.map((tool) => tool.name)).toEqual([
+      ToolName.BeginRegistration,
       ToolName.QueryJobs,
       ToolName.ReadLink,
       ToolName.PrepareCreate,

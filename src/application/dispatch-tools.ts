@@ -12,6 +12,7 @@ import { httpLink, objectInput, textField } from '../domain/validation.js'
 import type { ToolResult } from './dtos/tool-result.js'
 
 import type { ToolExecutor } from './ports.js'
+import { RegistrationAction } from './dtos/registration-metadata.js'
 
 class DispatchTools implements ToolExecutor {
   constructor(
@@ -56,6 +57,7 @@ class DispatchTools implements ToolExecutor {
     const handlers: Partial<
       Record<ToolName, (input: unknown) => Promise<ToolResult>>
     > = {
+      [ToolName.BeginRegistration]: this.beginRegistration.bind(this),
       [ToolName.QueryJobs]: this.query.bind(this),
       [ToolName.ReadLink]: this.readLink.bind(this),
       [ToolName.PrepareCreate]: this.prepareCreate.bind(this),
@@ -81,6 +83,24 @@ class DispatchTools implements ToolExecutor {
     return {
       kind: ToolResultKind.Data,
       value: await this._queryJobsHandler.handle(request.filters),
+    }
+  }
+
+  private async beginRegistration(input: unknown): Promise<ToolResult> {
+    const request = objectInput(input, ['newRegistration'])
+
+    if (typeof request.newRegistration !== 'boolean') {
+      throw new BusinessError('newRegistration deve ser booleano.')
+    }
+
+    return {
+      kind: ToolResultKind.Data,
+      value: { collecting: true },
+      registration: {
+        action: request.newRegistration
+          ? RegistrationAction.Start
+          : RegistrationAction.Continue,
+      },
     }
   }
 

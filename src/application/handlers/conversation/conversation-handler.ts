@@ -1,4 +1,7 @@
 import { ProposalState } from '../../../domain/change-proposals/proposal-values.js'
+import { ProposalKind } from '../../../domain/change-proposals/proposal-values.js'
+import { ReplyKind } from '../../enums/reply-kind.js'
+import { RegistrationAction } from '../../dtos/registration-metadata.js'
 import { ApplicationStatus } from '../../../domain/job-applications/application-status.js'
 import type { BotReply } from '../../dtos/bot-reply.js'
 import { ConversationCommand } from '../../enums/conversation-command.js'
@@ -48,10 +51,70 @@ class ConversationHandler extends IConversationHandler {
       : undefined
 
     if (handler) {
-      return handler(argument)
+      return this.commandReply(
+        commandName,
+        handler,
+        argument
+      )
     }
 
     return this.askAgent(text)
+  }
+
+  private async commandReply(
+    command: ConversationCommand,
+    handler: CommandHandler,
+    argument: string,
+  ): Promise<BotReply> {
+    const controls = [
+      ConversationCommand.Confirm,
+      ConversationCommand.Reconcile,
+      ConversationCommand.Cancel,
+      ConversationCommand.CancelAlias,
+      ConversationCommand.Dismiss,
+    ]
+
+    if (!controls.includes(command)) {
+      return handler(argument)
+    }
+
+    const before = this._getPendingProposalHandler.handle()
+
+    const reply = await handler(argument)
+
+    if (reply.kind === ReplyKind.Committed) {
+      return reply
+    }
+
+    const pending = this._getPendingProposalHandler.handle()
+
+    if (!pending) {
+      return {
+        ...reply,
+        registration: { action: RegistrationAction.End },
+      }
+    }
+
+    return before?.kind === ProposalKind.Create
+      ? this.registrationReply(reply, pending)
+      : reply
+  }
+
+  private registrationReply(
+    reply: BotReply,
+    pending: NonNullable<ReturnType<IGetPendingProposalHandler['handle']>>,
+  ): BotReply {
+    return {
+      ...reply,
+      registration: {
+        action: RegistrationAction.Continue,
+        proposalId: pending.id,
+        expiresAt:
+          pending.state === ProposalState.Prepared
+            ? pending.expiresAt
+            : Number.MAX_SAFE_INTEGER,
+      },
+    }
   }
 
   private commandHandlers(): Partial<
@@ -142,7 +205,11 @@ class ConversationHandler extends IConversationHandler {
     const pending = this._getPendingProposalHandler.handle()
 
     if (pending && pending.state !== ProposalState.Prepared) {
-      return this._reconcileProposalHandler.handle()
+      const reply = await this._reconcileProposalHandler.handle()
+
+      return pending.kind === ProposalKind.Create
+        ? this.registrationReply(reply, pending)
+        : reply
     }
 
     return this._conversationAgent.answer(
