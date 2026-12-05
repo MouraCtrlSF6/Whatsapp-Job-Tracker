@@ -38,6 +38,7 @@ function toProposalDto(proposal: ChangeProposal): ProposalDto {
     previousRecord(proposal),
     proposal.state,
     proposal.expiresAt,
+    proposal.id,
   )
 }
 

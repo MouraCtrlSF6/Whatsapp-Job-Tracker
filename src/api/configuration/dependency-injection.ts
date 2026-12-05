@@ -24,6 +24,8 @@ import {
 } from '../../infrastructure/services/openai/web-search-link-reader.js'
 import { TextPresenter } from '../../application/adapters/presentation/text-presenter.js'
 import { SqliteState } from '../../infrastructure/persistence/sqlite/sqlite-state.js'
+import { SqliteRegistrationStore } from '../../infrastructure/persistence/sqlite/sqlite-registration-store.js'
+import { RegistrationCleanupService } from '../../application/services/registration-cleanup-service.js'
 import { WhatsAppService } from '../../infrastructure/services/whatsapp/whatsapp-service.js'
 import { DispatchTools } from '../../application/dispatch-tools.js'
 import { JobCommands } from '../../application/handlers/conversation/commands/job-commands.js'
@@ -214,6 +216,23 @@ class DependencyInjection {
     })
   }
 
+  private registrationCleanup(): RegistrationCleanupService {
+    return this.shared(RegistrationCleanupService, () => {
+      const store = new SqliteRegistrationStore(
+        this._configuration.databasePath,
+      )
+
+      this._disposers.push(() => store.close())
+
+      return new RegistrationCleanupService(
+        store,
+        this.clock(),
+        this.aggregateIdGenerator(),
+        new ConsoleLogger(),
+      )
+    })
+  }
+
   private linkReader(): LinkReader {
     return this.shared(LinksService, () => {
       const direct = new SafeLinkReader()
@@ -296,6 +315,7 @@ class DependencyInjection {
       new TextPresenter(),
       this.getInstance(IWhatsAppService),
       new ConsoleLogger(),
+      this.registrationCleanup(),
     )
   }
 

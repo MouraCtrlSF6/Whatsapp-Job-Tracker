@@ -13,6 +13,7 @@ import type {
 import { BusinessError } from '../../../domain/errors.js'
 
 import type { BotReply } from '../../../application/dtos/bot-reply.js'
+import type { RegistrationMetadata } from '../../../application/dtos/registration-metadata.js'
 
 import type { ConversationAgent } from './conversation-agent.js'
 import type { ToolExecutor } from '../../../application/ports.js'
@@ -55,6 +56,8 @@ class OpenAIAgent implements ConversationAgent {
 
     const input = this.input(request)
 
+    const context: { registration?: RegistrationMetadata } = {}
+
     for (let round = 0; round < 6; round++) {
       const response = await this.request(input, TOOL_DEFINITIONS)
 
@@ -63,13 +66,21 @@ class OpenAIAgent implements ConversationAgent {
       input.push(...conversationOutput(response))
 
       if (!calls.length) {
-        return conversationText(response.output_text)
+        const reply = conversationText(response.output_text)
+
+        return context.registration
+          ? {
+            ...reply,
+            registration: context.registration,
+          }
+          : reply
       }
 
       const reply = await this.executeCalls(
         calls,
         scopedTools,
-        input
+        input,
+        context
       )
 
       if (reply) {
@@ -147,12 +158,22 @@ class OpenAIAgent implements ConversationAgent {
     calls: readonly ResponseFunctionToolCall[],
     tools: ToolExecutor,
     input: ResponseInput,
+    context: { registration?: RegistrationMetadata },
   ): Promise<BotReply | undefined> {
     for (const call of calls) {
       const result = await this.executeCall(call, tools)
 
+      if (result.kind === ToolResultKind.Data && result.registration) {
+        context.registration = result.registration
+      }
+
       if (result.kind === ToolResultKind.Reply) {
-        return result.reply
+        return context.registration
+          ? {
+            ...result.reply,
+            registration: context.registration,
+          }
+          : result.reply
       }
 
       input.push({

@@ -206,6 +206,7 @@ describe('composição por contratos abstratos', () => {
       expect(send).toHaveBeenLastCalledWith(
         'owner',
         expect.stringContaining('Gravação verificada'),
+        expect.any(Function),
       )
       expect(
         container.getInstance(IGetPendingProposalHandler).handle(),

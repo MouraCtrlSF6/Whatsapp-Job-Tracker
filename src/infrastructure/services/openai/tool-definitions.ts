@@ -76,6 +76,11 @@ const filterProperties = Object.fromEntries(
 
 const TOOL_DEFINITIONS: FunctionTool[] = [
   definition(
+    ToolName.BeginRegistration,
+    'Marca uma resposta como parte de um cadastro, antes de ler links ou pedir dados. newRegistration=true somente para outro cadastro; false para iniciar ou continuar o mesmo.',
+    { newRegistration: { type: 'boolean' } },
+  ),
+  definition(
     ToolName.QueryJobs,
     'Consulta a planilha atual, retorna total e até 40 vagas com ref exata para edição. Filtros nulos são ignorados.',
     {
