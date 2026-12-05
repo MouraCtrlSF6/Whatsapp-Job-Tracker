@@ -24,6 +24,17 @@ Consultas e mudanças de status também possuem comandos diretos. O modelo pode 
 
 ## 🚀 Configuração inicial
 
+Após um novo cadastro ser verificado na planilha e a confirmação final ser enviada,
+o bot tenta apagar para todos suas respostas intermediárias daquele cadastro,
+incluindo perguntas de coleta de dados. Mensagens enviadas manualmente pelo usuário
+são preservadas, mesmo quando ele usa o mesmo número do bot: a limpeza usa somente
+os IDs retornados nos envios da aplicação e registrados no SQLite. Consultas
+independentes, edições e mudanças de status ficam fora da limpeza. O histórico
+interno do agente é mantido. A exclusão depende das regras do WhatsApp e pode
+deixar avisos de mensagem apagada; falhas não desfazem o cadastro nem geram
+tentativas automáticas. Mensagens anteriores à atualização não são recuperadas
+para limpeza.
+
 Requer Node compatível com [`.node-version`](.node-version), npm, chave OpenAI, conta WhatsApp e uma conta de serviço Google. No PowerShell:
 
 ```powershell
@@ -193,4 +204,4 @@ Antes do uso definitivo, execute `npm run check` e valide numa cópia da planilh
 - Execute uma instância por banco/sessão. Pare com `Ctrl+C`; transfira dados somente com o processo desligado e mantenha armazenamento persistente.
 - Baileys é uma integração não oficial; atualizações exigem validar novamente a conexão.
 
-Para VPS, consulte o [guia do Lightsail](deploy/README.md). O bootstrap prepara o ambiente e deixa o serviço parado e desabilitado; publicação, credenciais e transferência dos dados são etapas separadas.
+Para VPS, consulte o [guia de Docker, ECR e Lightsail](deploy/README.md). A imagem contém somente o runtime, as dependências de produção e os compilados; configuração, credenciais, SQLite e sessão WhatsApp permanecem fora dela. O Compose executa uma única cópia do bot, enquanto o serviço nativo fica desabilitado.
