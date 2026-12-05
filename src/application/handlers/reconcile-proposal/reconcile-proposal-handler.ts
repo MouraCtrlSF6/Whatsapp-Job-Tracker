@@ -31,6 +31,8 @@ class ReconcileProposalHandler extends IReconcileProposalHandler {
       return {
         kind: ReplyKind.Committed,
         job: toProposalDto(proposal).next,
+        proposalId: proposal.id,
+        proposalKind: proposal.kind,
       }
     }
 
