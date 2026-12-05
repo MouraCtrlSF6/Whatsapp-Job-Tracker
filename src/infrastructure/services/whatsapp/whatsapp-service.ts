@@ -16,6 +16,7 @@ import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 
 import type { IncomingMessageDto } from '../../../application/dtos/incoming-message-dto.js'
+import type { SentMessageKey } from '../../../application/dtos/registration-metadata.js'
 
 import { IWhatsAppService } from './iwhatsapp-service.js'
 
@@ -24,6 +25,7 @@ import { resolveWhatsAppVersion } from './whatsapp-version.js'
 
 import {
   BOT_REPLY_PREFIX,
+  GROUP_COMMAND_PREFIX,
   WhatsAppMode,
   type WhatsAppSettings,
 } from './whatsapp-settings.js'
@@ -208,15 +210,61 @@ class WhatsAppService extends IWhatsAppService {
     }
   }
 
-  async send(destination: string, text: string): Promise<void> {
+  async send(
+    destination: string,
+    text: string,
+    sent?: (key: SentMessageKey) => void,
+  ): Promise<void> {
     if (!this._socket || this._stopped) {
       throw new Error('WhatsApp desconectado.')
     }
 
-    for (const chunk of splitReply(text, 3500 - BOT_REPLY_PREFIX.length)) {
-      await this._socket.sendMessage(destination, {
+    const reply =
+      this._options.mode === WhatsAppMode.Group
+        ? `${text}\n\nNo grupo, use ${GROUP_COMMAND_PREFIX} antes do comando.`
+        : text
+
+    for (const chunk of splitReply(reply, 3500 - BOT_REPLY_PREFIX.length)) {
+      const message = await this._socket.sendMessage(destination, {
         text: `${BOT_REPLY_PREFIX}${chunk}`,
       })
+
+      this.recordSent(
+        destination,
+        message,
+        sent
+      )
+    }
+  }
+
+  async delete(key: SentMessageKey): Promise<void> {
+    if (!this._socket || this._stopped) {
+      throw new Error('WhatsApp desconectado.')
+    }
+
+    await this._socket.sendMessage(key.remoteJid, { delete: key })
+  }
+
+  private recordSent(
+    destination: string,
+    message: WAMessage | undefined,
+    sent?: (key: SentMessageKey) => void,
+  ): void {
+    const key = message?.key
+
+    if (!key?.id || key.remoteJid !== destination || key.fromMe !== true) {
+      return
+    }
+
+    try {
+      sent?.({
+        id: key.id,
+        remoteJid: destination,
+        fromMe: true,
+        participant: key.participant ?? undefined,
+      })
+    } catch {
+      this._options.report('Falha ao registrar referência de resposta do bot.')
     }
   }
 

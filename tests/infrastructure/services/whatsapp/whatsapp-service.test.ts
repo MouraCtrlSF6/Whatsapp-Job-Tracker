@@ -73,6 +73,94 @@ describe('ciclo de conexão WhatsApp', () => {
 
   const report = vi.fn()
 
+  it('registra somente chaves retornadas pelos envios, mesmo usando o mesmo número', async () => {
+    await client.start()
+
+    const sent = vi.fn()
+
+    for (const [id, text] of [
+      ['manual', 'Cadastre uma vaga'],
+      ['manual-copy', `${BOT_REPLY_PREFIX}Pergunta copiada`],
+    ]) {
+      emit('messages.upsert', {
+        type: 'notify',
+        messages: [
+          {
+            key: {
+              id,
+              remoteJid: '5511999999999@s.whatsapp.net',
+              fromMe: true,
+            },
+            message: { conversation: text },
+          },
+        ],
+      })
+    }
+
+    await client.pause()
+    expect(sent).not.toHaveBeenCalled()
+    mocks.socket.sendMessage.mockResolvedValueOnce({
+      key: {
+        id: 'application-only',
+        remoteJid: '5511999999999@s.whatsapp.net',
+        fromMe: true,
+      },
+    })
+    await client.send(
+      '5511999999999@s.whatsapp.net',
+      'Resposta',
+      sent
+    )
+
+    expect(sent).toHaveBeenCalledExactlyOnceWith({
+      id: 'application-only',
+      remoteJid: '5511999999999@s.whatsapp.net',
+      fromMe: true,
+      participant: undefined,
+    })
+    await client.delete(sent.mock.calls[0]![0])
+    expect(mocks.socket.sendMessage).toHaveBeenLastCalledWith(
+      '5511999999999@s.whatsapp.net',
+      {
+        delete: expect.objectContaining({ id: 'application-only' }),
+      },
+    )
+  })
+
+  it('registra cada trecho antes do próximo envio e não usa chaves incompletas', async () => {
+    await client.start()
+
+    const sent = vi.fn()
+
+    mocks.socket.sendMessage
+      .mockResolvedValueOnce({
+        key: {
+          id: 'first',
+          remoteJid: 'destination',
+          fromMe: true,
+        },
+      })
+      .mockRejectedValueOnce(new Error('Offline'))
+
+    await expect(
+      client.send(
+        'destination',
+        'x'.repeat(5000),
+        sent
+      ),
+    ).rejects.toThrow('Offline')
+    expect(sent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'first' }),
+    )
+    mocks.socket.sendMessage.mockResolvedValueOnce({ key: { fromMe: true } })
+    await client.send(
+      'destination',
+      'Sem chave',
+      sent
+    )
+    expect(sent).toHaveBeenCalledTimes(1)
+  })
+
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
