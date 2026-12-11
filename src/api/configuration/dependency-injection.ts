@@ -1,19 +1,44 @@
-import type { LinkReader } from '../../infrastructure/services/links/link-reader.js'
-import { ReadJobsHandler } from '../../application/handlers/read-jobs/read-jobs-handler.js'
-import { QueryJobsHandler } from '../../application/handlers/query-jobs/query-jobs-handler.js'
-import { ListJobsHandler } from '../../application/handlers/list-jobs/list-jobs-handler.js'
-import { CountJobsHandler } from '../../application/handlers/count-jobs/count-jobs-handler.js'
-import { FindJobByExternalIdHandler } from '../../application/handlers/find-job-by-external-id/find-job-by-external-id-handler.js'
-import { FindJobByRefHandler } from '../../application/handlers/find-job-by-ref/find-job-by-ref-handler.js'
-import { ReconcileProposalHandler } from '../../application/handlers/reconcile-proposal/reconcile-proposal-handler.js'
-import { PrepareCreateProposalHandler } from '../../application/handlers/prepare-create-proposal/prepare-create-proposal-handler.js'
-import { PrepareEditProposalHandler } from '../../application/handlers/prepare-edit-proposal/prepare-edit-proposal-handler.js'
-import { ConfirmProposalHandler } from '../../application/handlers/confirm-proposal/confirm-proposal-handler.js'
+import { TextPresenter } from '../../application/adapters/presentation/text-presenter.js'
+import { DispatchTools } from '../../application/dispatch-tools.js'
 import { CancelProposalHandler } from '../../application/handlers/cancel-proposal/cancel-proposal-handler.js'
+import { ICancelProposalHandler } from '../../application/handlers/cancel-proposal/icancel-proposal-handler.js'
+import { ConfirmProposalHandler } from '../../application/handlers/confirm-proposal/confirm-proposal-handler.js'
+import { IConfirmProposalHandler } from '../../application/handlers/confirm-proposal/iconfirm-proposal-handler.js'
+import { JobCommands } from '../../application/handlers/conversation/commands/job-commands.js'
+import { ConversationHandler } from '../../application/handlers/conversation/conversation-handler.js'
+import { IConversationHandler } from '../../application/handlers/conversation/iconversation-handler.js'
+import { CountJobsHandler } from '../../application/handlers/count-jobs/count-jobs-handler.js'
+import { ICountJobsHandler } from '../../application/handlers/count-jobs/icount-jobs-handler.js'
 import { DismissProposalHandler } from '../../application/handlers/dismiss-proposal/dismiss-proposal-handler.js'
+import { IDismissProposalHandler } from '../../application/handlers/dismiss-proposal/idismiss-proposal-handler.js'
+import { FindJobByExternalIdHandler } from '../../application/handlers/find-job-by-external-id/find-job-by-external-id-handler.js'
+import { IFindJobByExternalIdHandler } from '../../application/handlers/find-job-by-external-id/ifind-job-by-external-id-handler.js'
+import { FindJobByRefHandler } from '../../application/handlers/find-job-by-ref/find-job-by-ref-handler.js'
+import { IFindJobByRefHandler } from '../../application/handlers/find-job-by-ref/ifind-job-by-ref-handler.js'
 import { GetPendingProposalHandler } from '../../application/handlers/get-pending-proposal/get-pending-proposal-handler.js'
-import { SafeLinkReader } from '../../infrastructure/services/links/safe-link-reader.js'
+import { IGetPendingProposalHandler } from '../../application/handlers/get-pending-proposal/iget-pending-proposal-handler.js'
+import { IListJobsHandler } from '../../application/handlers/list-jobs/ilist-jobs-handler.js'
+import { ListJobsHandler } from '../../application/handlers/list-jobs/list-jobs-handler.js'
+import { IPrepareCreateProposalHandler } from '../../application/handlers/prepare-create-proposal/iprepare-create-proposal-handler.js'
+import { PrepareCreateProposalHandler } from '../../application/handlers/prepare-create-proposal/prepare-create-proposal-handler.js'
+import { IPrepareEditProposalHandler } from '../../application/handlers/prepare-edit-proposal/iprepare-edit-proposal-handler.js'
+import { PrepareEditProposalHandler } from '../../application/handlers/prepare-edit-proposal/prepare-edit-proposal-handler.js'
+import { IQueryJobsHandler } from '../../application/handlers/query-jobs/iquery-jobs-handler.js'
+import { QueryJobsHandler } from '../../application/handlers/query-jobs/query-jobs-handler.js'
+import { IReadJobsHandler } from '../../application/handlers/read-jobs/iread-jobs-handler.js'
+import { ReadJobsHandler } from '../../application/handlers/read-jobs/read-jobs-handler.js'
+import { IReconcileProposalHandler } from '../../application/handlers/reconcile-proposal/ireconcile-proposal-handler.js'
+import { ReconcileProposalHandler } from '../../application/handlers/reconcile-proposal/reconcile-proposal-handler.js'
+import { IMessageProcessor } from '../../application/services/imessage-processor.js'
+import { ProcessMessageService } from '../../application/services/process-message-service.js'
+import { RegistrationCleanupService } from '../../application/services/registration-cleanup-service.js'
+import { SqliteRegistrationStore } from '../../infrastructure/persistence/sqlite/sqlite-registration-store.js'
+import { SqliteState } from '../../infrastructure/persistence/sqlite/sqlite-state.js'
+import { SheetsJobApplicationRepository } from '../../infrastructure/repositories/sheets/sheets-job-application-repository.js'
+import { SqliteChangeProposalRepository } from '../../infrastructure/repositories/sqlite/sqlite-change-proposal-repository.js'
+import type { LinkReader } from '../../infrastructure/services/links/link-reader.js'
 import { LinksService } from '../../infrastructure/services/links/links-service.js'
+import { SafeLinkReader } from '../../infrastructure/services/links/safe-link-reader.js'
 import {
   OpenAIAgent,
   responsesClient,
@@ -22,15 +47,9 @@ import {
   WebSearchLinkReader,
   searchResponsesClient,
 } from '../../infrastructure/services/openai/web-search-link-reader.js'
-import { TextPresenter } from '../../application/adapters/presentation/text-presenter.js'
-import { SqliteState } from '../../infrastructure/persistence/sqlite/sqlite-state.js'
-import { SqliteRegistrationStore } from '../../infrastructure/persistence/sqlite/sqlite-registration-store.js'
-import { RegistrationCleanupService } from '../../application/services/registration-cleanup-service.js'
+import { SpreadsheetsService } from '../../infrastructure/services/spreadsheets/spreadsheets-service.js'
+import { IWhatsAppService } from '../../infrastructure/services/whatsapp/iwhatsapp-service.js'
 import { WhatsAppService } from '../../infrastructure/services/whatsapp/whatsapp-service.js'
-import { DispatchTools } from '../../application/dispatch-tools.js'
-import { JobCommands } from '../../application/handlers/conversation/commands/job-commands.js'
-import { ConversationHandler } from '../../application/handlers/conversation/conversation-handler.js'
-import { ProcessMessageService } from '../../application/services/process-message-service.js'
 import { loadConfiguration } from '../../shared-kernel/config.js'
 import {
   ConsoleLogger,
@@ -38,25 +57,6 @@ import {
   SystemClock,
   UuidIds,
 } from '../../shared-kernel/system-services.js'
-import { SheetsJobApplicationRepository } from '../../infrastructure/repositories/sheets/sheets-job-application-repository.js'
-import { SqliteChangeProposalRepository } from '../../infrastructure/repositories/sqlite/sqlite-change-proposal-repository.js'
-import { SpreadsheetsService } from '../../infrastructure/services/spreadsheets/spreadsheets-service.js'
-import { ICancelProposalHandler } from '../../application/handlers/cancel-proposal/icancel-proposal-handler.js'
-import { IConfirmProposalHandler } from '../../application/handlers/confirm-proposal/iconfirm-proposal-handler.js'
-import { IConversationHandler } from '../../application/handlers/conversation/iconversation-handler.js'
-import { ICountJobsHandler } from '../../application/handlers/count-jobs/icount-jobs-handler.js'
-import { IDismissProposalHandler } from '../../application/handlers/dismiss-proposal/idismiss-proposal-handler.js'
-import { IFindJobByExternalIdHandler } from '../../application/handlers/find-job-by-external-id/ifind-job-by-external-id-handler.js'
-import { IFindJobByRefHandler } from '../../application/handlers/find-job-by-ref/ifind-job-by-ref-handler.js'
-import { IGetPendingProposalHandler } from '../../application/handlers/get-pending-proposal/iget-pending-proposal-handler.js'
-import { IListJobsHandler } from '../../application/handlers/list-jobs/ilist-jobs-handler.js'
-import { IPrepareCreateProposalHandler } from '../../application/handlers/prepare-create-proposal/iprepare-create-proposal-handler.js'
-import { IPrepareEditProposalHandler } from '../../application/handlers/prepare-edit-proposal/iprepare-edit-proposal-handler.js'
-import { IQueryJobsHandler } from '../../application/handlers/query-jobs/iquery-jobs-handler.js'
-import { IReadJobsHandler } from '../../application/handlers/read-jobs/iread-jobs-handler.js'
-import { IReconcileProposalHandler } from '../../application/handlers/reconcile-proposal/ireconcile-proposal-handler.js'
-import { IMessageProcessor } from '../../application/services/imessage-processor.js'
-import { IWhatsAppService } from '../../infrastructure/services/whatsapp/iwhatsapp-service.js'
 
 type Configuration = ReturnType<typeof loadConfiguration>
 
@@ -237,11 +237,7 @@ class DependencyInjection {
     return this.shared(LinksService, () => {
       const direct = new SafeLinkReader()
 
-      return new LinksService(
-        direct,
-        this.searchReader(),
-        this.clock()
-      )
+      return new LinksService(direct, this.searchReader(), this.clock())
     })
   }
 
@@ -274,6 +270,7 @@ class DependencyInjection {
       JobCommands,
       () =>
         new JobCommands(
+          this.getInstance(IFindJobByRefHandler),
           this.getInstance(IFindJobByExternalIdHandler),
           this.getInstance(IListJobsHandler),
           this.getInstance(ICountJobsHandler),

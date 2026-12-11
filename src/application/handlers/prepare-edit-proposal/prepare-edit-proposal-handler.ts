@@ -1,6 +1,3 @@
-import type { Clock } from '../../../shared-kernel/contracts/clock.js'
-import type { IRandomCodeGenerator } from '../../../shared-kernel/contracts/irandom-code-generator.js'
-import type { IdGenerator } from '../../../shared-kernel/contracts/id-generator.js'
 import { ChangeProposalFactory } from '../../../domain/change-proposals/factories/change-proposal-factory.js'
 import {
   ProposalKind,
@@ -8,28 +5,31 @@ import {
 } from '../../../domain/change-proposals/proposal-values.js'
 import type { IChangeProposalRepository } from '../../../domain/change-proposals/repositories/ichange-proposal-repository.js'
 import type { ProposedChange } from '../../../domain/change-proposals/value-objects/proposed-change.js'
-import { JobApplicationFactory } from '../../../domain/job-applications/factories/job-application-factory.js'
 import { BusinessError } from '../../../domain/errors.js'
+import { JobApplicationFactory } from '../../../domain/job-applications/factories/job-application-factory.js'
+import type { Clock } from '../../../shared-kernel/contracts/clock.js'
+import type { IdGenerator } from '../../../shared-kernel/contracts/id-generator.js'
+import type { IRandomCodeGenerator } from '../../../shared-kernel/contracts/irandom-code-generator.js'
 
 import type { ApplicationSnapshot } from '../../../domain/job-applications/job-application.js'
 import type { IJobApplicationRepository } from '../../../domain/job-applications/repositories/ijob-application-repository.js'
 
 import { objectInput } from '../../../domain/validation.js'
+import { JOB_FIELDS } from '../../../shared-kernel/constants/job-constants.js'
+import type { BotReply } from '../../dtos/bot-reply.js'
+import type { TrackedJobDto } from '../../dtos/tracked-job-dto.js'
+import type { TrackedJobRecordDto } from '../../dtos/tracked-job-record-dto.js'
+import { ReplyKind } from '../../enums/reply-kind.js'
+import { jobSignature } from '../../mappers/job-signature-mapper.js'
 import {
   toProposalDto,
   toProposedChange,
 } from '../../mappers/proposal-mapper.js'
-import { ReplyKind } from '../../enums/reply-kind.js'
-import { JOB_FIELDS } from '../../../shared-kernel/constants/job-constants.js'
-import { jobSignature } from '../../mappers/job-signature-mapper.js'
 import { toTrackedJobDto } from '../../mappers/tracked-job-mapper.js'
-import type { TrackedJobDto } from '../../dtos/tracked-job-dto.js'
-import type { BotReply } from '../../dtos/bot-reply.js'
-import type { TrackedJobRecordDto } from '../../dtos/tracked-job-record-dto.js'
 
-import { IPrepareEditProposalHandler } from './iprepare-edit-proposal-handler.js'
-import type { IReadJobsHandler } from '../read-jobs/iread-jobs-handler.js'
 import type { IFindJobByRefHandler } from '../find-job-by-ref/ifind-job-by-ref-handler.js'
+import type { IReadJobsHandler } from '../read-jobs/iread-jobs-handler.js'
+import { IPrepareEditProposalHandler } from './iprepare-edit-proposal-handler.js'
 
 class PrepareEditProposalHandler extends IPrepareEditProposalHandler {
   constructor(
@@ -45,19 +45,17 @@ class PrepareEditProposalHandler extends IPrepareEditProposalHandler {
     super()
   }
 
-  async handle(request: {
-    ref: string;
-    job: unknown
-  }): Promise<BotReply> {
+  async handle(request: { ref: string; job: unknown }): Promise<BotReply> {
     this.ensureCanPrepare()
 
     const input = objectInput(request.job, JOB_FIELDS)
 
-    const record = await this._findJobByRefHandler.handle(request.ref)
+    const record = await this._findJobByRefHandler.handle(request.ref)!
 
     const updated = toProposedChange(input, record.applicationId)
 
     this.ensureChanged(record, updated)
+
     await this.ensureUnique(updated.after)
 
     return this.propose(this.editChanges(record, updated), ProposalKind.Edit)

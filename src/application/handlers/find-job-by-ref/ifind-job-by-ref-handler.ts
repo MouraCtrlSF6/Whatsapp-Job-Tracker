@@ -1,11 +1,11 @@
-import type { IHandler } from '../ihandler.js'
 import type { TrackedJobRecordDto } from '../../dtos/tracked-job-record-dto.js'
+import type { IHandler } from '../ihandler.js'
 
 abstract class IFindJobByRefHandler implements IHandler<
   string,
-  TrackedJobRecordDto
+  TrackedJobRecordDto | undefined
 > {
-  abstract handle(input: string): Promise<TrackedJobRecordDto>
+  abstract handle(input: string): Promise<TrackedJobRecordDto | undefined>
 }
 
 export { IFindJobByRefHandler }
