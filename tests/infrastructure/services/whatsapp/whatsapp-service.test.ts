@@ -501,7 +501,7 @@ describe('ciclo de conexão WhatsApp', () => {
     await client.send('123@g.us', 'Para gravar, responda confirmar ABCDEF.')
 
     expect(mocks.socket.sendMessage).toHaveBeenCalledWith('123@g.us', {
-      text: `Para gravar, responda confirmar ABCDEF.`,
+      text: `${BOT_REPLY_PREFIX}Para gravar, responda confirmar ABCDEF.`,
     })
   })
 })
