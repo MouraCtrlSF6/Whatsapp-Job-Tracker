@@ -47,7 +47,6 @@ import {
 } from '../../infrastructure/services/openai/openai-agent.js'
 import {
   WebSearchLinkReader,
-  searchResponsesClient,
 } from '../../infrastructure/services/openai/web-search-link-reader.js'
 import { SpreadsheetsService } from '../../infrastructure/services/spreadsheets/spreadsheets-service.js'
 import { IWhatsAppService } from '../../infrastructure/services/whatsapp/iwhatsapp-service.js'
@@ -249,7 +248,7 @@ class DependencyInjection {
     }
 
     return new WebSearchLinkReader(
-      searchResponsesClient(this._configuration.apiKey),
+      this._configuration.apiKey,
       this._configuration.model,
       this.clock(),
       (metrics) => console.info(JSON.stringify(metrics)),
