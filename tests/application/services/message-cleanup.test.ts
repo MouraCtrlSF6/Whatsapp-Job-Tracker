@@ -2,26 +2,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ProcessMessageService } from '../../../src/application/services/process-message-service.js'
-import { RegistrationCleanupService } from '../../../src/application/services/registration-cleanup-service.js'
-import { SqliteRegistrationStore } from '../../../src/infrastructure/persistence/sqlite/sqlite-registration-store.js'
+import { ProcessMessageService } from '../../../src/application/service/message-processor/process-message-service.js'
+import { MessageCleanupService } from '../../../src/application/service/message-cleanup-service/message-cleanup-service.js'
+import { SqliteMessageCleanupStore } from '../../../src/infrastructure/persistence/sqlite/sqlite-message-cleanup-store.js'
 import { TextPresenter } from '../../../src/application/adapters/presentation/text-presenter.js'
-import {
-  RegistrationAction,
-  type SentMessageKey,
-} from '../../../src/application/dtos/registration-metadata.js'
+import { MessageCleanupAction } from '../../../src/application/enums/message-cleanup-action.js'
+import type { SentMessageKey } from '../../../src/application/dtos/sent-message-key.js'
 import type { BotReply } from '../../../src/application/dtos/bot-reply.js'
 import { ReplyKind } from '../../../src/application/enums/reply-kind.js'
 import { ProposalKind } from '../../../src/domain/change-proposals/proposal-values.js'
 import { notice } from '../../../src/application/mappers/bot-reply-mapper.js'
-import { job, MemoryState } from '../../support/fakes.js'
+import { job, record, MemoryState } from '../../support/fakes.js'
+import { ApplicationStatus } from '../../../src/domain/job-applications/application-status.js'
 import { setup as conversationSetup } from '../../support/conversation-fixture.js'
 
 const resources: Array<() => void> = []
 
-const collecting = (action = RegistrationAction.Continue): BotReply => ({
+const collecting = (action = MessageCleanupAction.Continue): BotReply => ({
   ...notice('Qual é a empresa?'),
-  registration: { action },
+  cleanup: { action },
 })
 
 const key = (id: string, remoteJid = 'same-number'): SentMessageKey => ({
@@ -30,15 +29,18 @@ const key = (id: string, remoteJid = 'same-number'): SentMessageKey => ({
   fromMe: true,
 })
 
-const committed = (proposalId = 'proposal'): BotReply => ({
+const committed = (
+  proposalId = 'proposal',
+  proposalKind = ProposalKind.Create,
+): BotReply => ({
   kind: ReplyKind.Committed,
   job,
   proposalId,
-  proposalKind: ProposalKind.Create,
+  proposalKind,
 })
 
 function setup(path = ':memory:') {
-  const store = new SqliteRegistrationStore(path)
+  const store = new SqliteMessageCleanupStore(path)
 
   resources.push(() => store.close())
 
@@ -48,7 +50,7 @@ function setup(path = ':memory:') {
 
   const log = { error: vi.fn() }
 
-  const cleanup = new RegistrationCleanupService(
+  const cleanup = new MessageCleanupService(
     store,
     time,
     { next: () => `flow-${++sequence}` },
@@ -127,6 +129,95 @@ afterEach(() => {
 })
 
 describe('limpeza das respostas do bot', () => {
+  it('limpa seleção, proposta e correção de edição após confirmar, preservando consultas e sucesso', async () => {
+    const actual = conversationSetup()
+
+    actual.jobs.snapshot.records = [record(job)]
+    actual.confirm.execute.mockRestore()
+    actual.reconcile.execute.mockRestore()
+
+    const { receive, conversation, sender, processor } = setup()
+
+    await receive('select', collecting(MessageCleanupAction.Start))
+    await receive('query', notice('Consulta independente'))
+
+    const proposal = await actual.prepare.prepareEdit.handle({
+      ref: record(job).ref,
+      job: { ...job, title: 'Título editado' },
+    })
+
+    await receive('proposal', proposal)
+
+    const correction = await actual.prepare.prepareEdit.handle({
+      ref: record(job).ref,
+      job: { ...job, title: 'Título corrigido' },
+    })
+
+    await receive('correction', correction)
+    conversation.handle.mockImplementationOnce((text) =>
+      actual.conversation.handle(text),
+    )
+    await processor.enqueue({
+      id: 'confirm',
+      replyTo: 'same-number',
+      text: `confirmar ${actual.state.pending()!.code}`,
+    })
+
+    expect(actual.jobs.writes).toBe(1)
+    expect(actual.jobs.snapshot.records[0]!.job.title).toBe('Título corrigido')
+    expect(sender.delete.mock.calls.map(([message]) => message.id)).toEqual([
+      'bot-1',
+      'bot-3',
+      'bot-4',
+    ])
+    expect(sender.send.mock.calls.at(-1)?.[1]).toContain('Gravação verificada')
+  })
+
+  it.each(['aplicar', 'aprovar', 'rejeitar'])(
+    'limpa a proposta de %s sem incluir mensagens de outra operação',
+    async (command) => {
+      const actual = conversationSetup()
+
+      actual.jobs.snapshot.records = [record(job)]
+      actual.confirm.execute.mockRestore()
+      actual.reconcile.execute.mockRestore()
+
+      const { receive, conversation, sender, processor } = setup()
+
+      await receive('old-operation', collecting())
+      await receive(
+        'command',
+        await actual.conversation.handle(`${command} ${job.id}`),
+      )
+      conversation.handle.mockImplementationOnce((text) =>
+        actual.conversation.handle(text),
+      )
+      await processor.enqueue({
+        id: 'confirm',
+        replyTo: 'same-number',
+        text: `confirmar ${actual.state.pending()!.code}`,
+      })
+
+      expect(actual.jobs.writes).toBe(1)
+      expect(actual.jobs.snapshot.records[0]!.job.status).not.toBe(
+        ApplicationStatus.Pending,
+      )
+      expect(sender.delete.mock.calls.map(([message]) => message.id)).toEqual([
+        'bot-2',
+      ])
+    },
+  )
+
+  it('não limpa mensagens quando a confirmação pertence a outra proposta', async () => {
+    const { receive, bind, sender } = setup()
+
+    await receive('request', collecting())
+    bind()
+    await receive('confirmation', committed('another-proposal'))
+
+    expect(sender.delete).not.toHaveBeenCalled()
+  })
+
   it('protege permanentemente uma referência registrada como confirmação', async () => {
     const { receive, bind, sender } = setup()
 
@@ -152,33 +243,34 @@ describe('limpeza das respostas do bot', () => {
 
     expect(sender.send.mock.calls.at(-1)?.[1]).toContain('Gravação verificada')
     expect(sender.delete).not.toHaveBeenCalled()
-    expect(log.error).toHaveBeenCalledWith(
-      'registration_cleanup_prepare_failed',
-    )
+    expect(log.error).toHaveBeenCalledWith('message_cleanup_prepare_failed')
   })
 
-  it('mantém o vínculo de uma gravação incerta até reconciliação posterior à validade', async () => {
-    const { receive, bind, sender, time } = setup()
+  it.each([ProposalKind.Create, ProposalKind.Edit])(
+    'mantém o vínculo de %s incerto até reconciliação posterior à validade',
+    async (proposalKind) => {
+      const { receive, bind, sender, time } = setup()
 
-    await receive('request', collecting())
-    bind()
-    time.now.mockReturnValue(1000 + 16 * 60000)
-    await receive('uncertain', {
-      ...notice('Resultado incerto'),
-      registration: {
-        action: RegistrationAction.Continue,
-        proposalId: 'proposal',
-        expiresAt: Number.MAX_SAFE_INTEGER,
-      },
-    })
-    await receive('query', notice('Consulta independente'))
-    await receive('reconcile', committed())
+      await receive('request', collecting())
+      bind()
+      time.now.mockReturnValue(1000 + 16 * 60000)
+      await receive('uncertain', {
+        ...notice('Resultado incerto'),
+        cleanup: {
+          action: MessageCleanupAction.Continue,
+          proposalId: 'proposal',
+          expiresAt: Number.MAX_SAFE_INTEGER,
+        },
+      })
+      await receive('query', notice('Consulta independente'))
+      await receive('reconcile', committed('proposal', proposalKind))
 
-    expect(sender.delete.mock.calls.map(([message]) => message.id)).toEqual([
-      'bot-1',
-      'bot-2',
-    ])
-  })
+      expect(sender.delete.mock.calls.map(([message]) => message.id)).toEqual([
+        'bot-1',
+        'bot-2',
+      ])
+    },
+  )
 
   it('preserva mensagens manuais do mesmo número, consultas e a confirmação final', async () => {
     const { receive, bind, sender, history } = setup()
@@ -279,7 +371,7 @@ describe('limpeza das respostas do bot', () => {
     })
 
     expect(sender.delete).toHaveBeenCalledTimes(2)
-    expect(log.error).toHaveBeenCalledWith('registration_message_delete_failed')
+    expect(log.error).toHaveBeenCalledWith('message_cleanup_delete_failed')
     expect(JSON.stringify(log.error.mock.calls)).not.toContain('segredo')
   })
 
@@ -316,7 +408,7 @@ describe('limpeza das respostas do bot', () => {
     expect(sender.delete).not.toHaveBeenCalled()
   })
 
-  it.each([RegistrationAction.End, RegistrationAction.Start])(
+  it.each([MessageCleanupAction.End, MessageCleanupAction.Start])(
     'não limpa um fluxo anterior após %s',
     async (action) => {
       const { receive, bind, sender } = setup()
@@ -344,7 +436,7 @@ describe('limpeza das respostas do bot', () => {
     ])
   })
 
-  it('preserva cadastros antigos sem vínculo e operações de edição', async () => {
+  it('preserva confirmações sem vínculo e limpa mensagens de edição vinculada', async () => {
     const { receive, bind, sender } = setup()
 
     await receive('old-confirm', committed())
@@ -355,55 +447,52 @@ describe('limpeza das respostas do bot', () => {
       proposalKind: ProposalKind.Edit,
     } as BotReply)
 
-    expect(sender.delete).not.toHaveBeenCalled()
-  })
-
-  it('sobrevive a reinício e limpa nas conversas originais após reconciliação', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'tracker-cleanup-'))
-
-    resources.push(() =>
-      rmSync(directory, {
-        recursive: true,
-        force: true,
-      }),
-    )
-
-    const path = join(directory, 'state.sqlite')
-
-    const first = setup(path)
-
-    await first.receive(
-      'one',
-      collecting(),
-      'chat-a'
-    )
-    first.bind()
-    await first.receive(
-      'two',
-      collecting(),
-      'chat-b'
-    )
-    resources.pop()!()
-
-    const second = setup(path)
-
-    second.time.now.mockReturnValue(1000 + 60 * 60000)
-    await second.receive(
-      'reconcile',
-      committed(),
-      'chat-b'
-    )
-
-    expect(
-      second.sender.delete.mock.calls.map(([message]) => [
-        message.remoteJid,
-        message.id,
-      ]),
-    ).toEqual([
-      ['chat-a', 'bot-1'],
-      ['chat-b', 'bot-2'],
+    expect(sender.delete.mock.calls.map(([message]) => message.id)).toEqual([
+      'bot-2',
     ])
   })
+
+  it.each([ProposalKind.Create, ProposalKind.Edit])(
+    'sobrevive a reinício e limpa %s nas conversas originais após reconciliação',
+    async (proposalKind) => {
+      const directory = mkdtempSync(join(tmpdir(), 'tracker-cleanup-'))
+
+      resources.push(() =>
+        rmSync(directory, {
+          recursive: true,
+          force: true,
+        }),
+      )
+
+      const path = join(directory, 'state.sqlite')
+
+      const first = setup(path)
+
+      await first.receive('one', collecting(), 'chat-a')
+      first.bind()
+      await first.receive('two', collecting(), 'chat-b')
+      resources.pop()!()
+
+      const second = setup(path)
+
+      second.time.now.mockReturnValue(1000 + 60 * 60000)
+      await second.receive(
+        'reconcile',
+        committed('proposal', proposalKind),
+        'chat-b',
+      )
+
+      expect(
+        second.sender.delete.mock.calls.map(([message]) => [
+          message.remoteJid,
+          message.id,
+        ]),
+      ).toEqual([
+        ['chat-a', 'bot-1'],
+        ['chat-b', 'bot-2'],
+      ])
+    },
+  )
 
   it('integra proposta, correção e confirmação dos handlers reais sem gravar duas vezes', async () => {
     const actual = conversationSetup()

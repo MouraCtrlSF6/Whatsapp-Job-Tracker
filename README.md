@@ -18,22 +18,22 @@ Consultas e mudanças de status também possuem comandos diretos. O modelo pode 
 | Google Sheets API                 | Candidaturas completas                                  |
 | SQLite nativo                     | Propostas, histórico, deduplicação e diário de migração |
 | Cheerio, ipaddr.js, Zod e dotenv  | HTML, proteções de rede e configuração                  |
-| Vitest, ESLint e Prettier         | Testes e verificações de código                         |
+| Vitest e Prettier                 | Testes e verificações de código                         |
 
 `src/domain/` contém agregados e regras; `src/application/`, handlers, DTOs e apresentação; `src/infrastructure/`, integrações e persistência. A entrada em `src/api/main.ts` inicia a classe `Bot`, em `src/api/bot.ts`, responsável pelo ciclo de vida; `src/api/configuration/dependency-injection.ts` monta as instâncias por factories privadas e contratos abstratos. Contratos técnicos compartilhados ficam em `src/shared-kernel/contracts/`; configuração, implementações técnicas e comandos auxiliares permanecem nos demais arquivos de `src/shared-kernel/`. A aplicação importa somente os contratos desse agrupamento. Testes ficam em `tests/` e ferramentas em `tooling/`. Veja [AGENTS.md](AGENTS.md) para contribuir.
 
 ## 🚀 Configuração inicial
 
-Após um novo cadastro ser verificado na planilha e a confirmação final ser enviada,
-o bot tenta apagar para todos suas respostas intermediárias daquele cadastro,
+Após verificar um cadastro ou uma edição na planilha e enviar a confirmação final,
+o bot tenta apagar para todos suas respostas intermediárias daquela proposta,
 incluindo perguntas de coleta de dados. Mensagens enviadas manualmente pelo usuário
 são preservadas, mesmo quando ele usa o mesmo número do bot: a limpeza usa somente
 os IDs retornados nos envios da aplicação e registrados no SQLite. Consultas
-independentes, edições e mudanças de status ficam fora da limpeza. O histórico
-interno do agente é mantido. A exclusão depende das regras do WhatsApp e pode
-deixar avisos de mensagem apagada; falhas não desfazem o cadastro nem geram
-tentativas automáticas. Mensagens anteriores à atualização não são recuperadas
-para limpeza.
+independentes ficam fora da limpeza. Edições e mudanças de status também são
+acompanhadas. O histórico interno do agente é mantido. A exclusão depende das regras do WhatsApp e pode
+deixar avisos de mensagem apagada; falhas não desfazem a alteração nem geram
+tentativas automáticas. Mensagens sem chaves registradas não são recuperadas para limpeza. Os vínculos
+já persistidos no SQLite são preservados durante a atualização.
 
 Requer Node compatível com [`.node-version`](.node-version), npm, chave OpenAI, conta WhatsApp e uma conta de serviço Google. No PowerShell:
 
@@ -168,9 +168,9 @@ Exemplos abaixo usam o prefixo obrigatório para comandos em grupo; em `self` e 
 As listagens mostram **ID interno** (coluna `ID`/`APPLICATION_ID`) e **ID externo**
 (coluna `ID EXTERNO`/`EXTERNAL_ID`) separadamente. Se o identificador da empresa
 estiver vazio, aparece `ID externo: (não informado)`; a identidade interna continua
-visível. Os comandos `verificar`, `aplicar`, `aprovar` e `rejeitar` continuam usando
-exclusivamente o ID externo. Para selecionar por ID interno, use a conversa com o
-assistente, que consulta os registros antes de preparar alterações.
+visível. Os comandos `verificar`, `aplicar`, `aprovar` e `rejeitar` procuram primeiro pelo
+ID externo e, quando não há correspondência, pelo ID interno. O assistente também
+pode selecionar registros pelo ID interno após consultar os dados.
 
 Responder `sim` não confirma. Correções geram novo código. Se uma escrita ficar incerta, use `reconciliar`; se necessário, confira a planilha e envie `cancelar` para obter o código de encerramento. Encerrar não desfaz a operação nem comprova sucesso ou falha.
 
@@ -182,14 +182,14 @@ A busca recebe a URL sem histórico e exige fonte correspondente ao link origina
 
 ## ⌨️ Desenvolvimento e validações
 
-| Comando                                   | Finalidade                                             |
-| ----------------------------------------- | ------------------------------------------------------ |
-| `npm ci` / `npm run dev`                  | Instalar dependências / desenvolver com reinício       |
-| `npm run build` / `npm start`             | Compilar em `dist/` / executar compilado               |
-| `npm run typecheck` / `npm run lint`      | Verificar tipos / lint                                 |
-| `npm run format` / `npm run format:check` | Aplicar / verificar Prettier e regras locais do ESLint |
-| `npm test` / `npm run test:watch`         | Testar com Vitest / observar alterações                |
-| `npm run check`                           | Tipos, lint, formatação, testes e build                |
+| Comando                                   | Finalidade                                       |
+| ----------------------------------------- | ------------------------------------------------ |
+| `npm ci` / `npm run dev`                  | Instalar dependências / desenvolver com reinício |
+| `npm run build` / `npm start`             | Compilar em `dist/` / executar compilado         |
+| `npm run typecheck`                       | Verificar tipos                                  |
+| `npm run format` / `npm run format:check` | Aplicar / verificar Prettier                     |
+| `npm test` / `npm run test:watch`         | Testar com Vitest / observar alterações          |
+| `npm run check`                           | Tipos, formatação, testes e build                |
 
 Os testes usam portas em memória, SQLite temporário e APIs simuladas. Cobrem regras, autorização, confirmação, expiração, deduplicação, falhas externas, reconciliação e arquitetura. Não há limiar de cobertura nem acesso a planilhas ou mensagens reais nos testes.
 
@@ -204,4 +204,4 @@ Antes do uso definitivo, execute `npm run check` e valide numa cópia da planilh
 - Execute uma instância por banco/sessão. Pare com `Ctrl+C`; transfira dados somente com o processo desligado e mantenha armazenamento persistente.
 - Baileys é uma integração não oficial; atualizações exigem validar novamente a conexão.
 
-Para VPS, consulte o [guia de Docker, ECR e Lightsail](deploy/README.md). A imagem contém somente o runtime, as dependências de produção e os compilados; configuração, credenciais, SQLite e sessão WhatsApp permanecem fora dela. O Compose executa uma única cópia do bot, enquanto o serviço nativo fica desabilitado.
+Para VPS, consulte o [guia de Docker, ECR e Lightsail](deploy/README.md). A imagem contém as ferramentas e os scripts de inicialização. O código é baixado da `master` por SSH e preparado em armazenamento persistente na primeira execução; as atualizações seguintes são manuais. Configuração, chaves, SQLite e sessão WhatsApp permanecem externos à imagem. O digest identifica as ferramentas e o commit registrado identifica a aplicação. O Compose executa uma única cópia do bot, enquanto o serviço nativo fica desabilitado.

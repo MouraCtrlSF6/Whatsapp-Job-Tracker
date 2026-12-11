@@ -43,6 +43,42 @@ function message(text = '!tracker Quais vagas?', fromMe = false): WAMessage {
 }
 
 describe('modos e comandos WhatsApp', () => {
+  it.each(['!tracker', '!tracker   ', '  !TRACKER\n'])(
+    'usa saudação para chamada explícita sem comando: %s',
+    async (text) => {
+      expect(await authorizeIncoming(message(text), settings)).toMatchObject({
+        text: 'Olá',
+      })
+    },
+  )
+
+  it.each([`${owner}@s.whatsapp.net`, '777@lid'])(
+    'usa saudação para menção real sem comando: %s',
+    async (jid) => {
+      const incoming = message()
+
+      incoming.message = {
+        extendedTextMessage: {
+          text: `@${jid.split('@')[0]}`,
+          contextInfo: { mentionedJid: [jid] },
+        },
+      }
+
+      expect(await authorizeIncoming(incoming, settings)).toMatchObject({
+        text: 'Olá',
+      })
+      incoming.key.participant = '5511777777777@s.whatsapp.net'
+      expect(await authorizeIncoming(incoming, settings)).toBeUndefined()
+    },
+  )
+
+  it.each(['', '   ', '\n'])(
+    'ignora texto vazio mesmo quando o remetente é autorizado: %s',
+    async (text) => {
+      expect(await authorizeIncoming(message(text), settings)).toBeUndefined()
+    },
+  )
+
   it('aceita cada número autorizado no grupo e remove o prefixo antes de confirmar', async () => {
     for (const phone of [owner, member]) {
       const incoming = message('!tracker confirmar ABCDEF', phone === owner)
@@ -90,8 +126,6 @@ describe('modos e comandos WhatsApp', () => {
       'Olá',
       '!trackerx listar',
       'use !tracker listar',
-      '!tracker',
-      '!tracker   ',
       '@5511999999999 listar',
     ]) {
       expect(await authorizeIncoming(message(text), settings)).toBeUndefined()

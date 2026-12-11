@@ -16,7 +16,7 @@ import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 
 import type { IncomingMessageDto } from '../../../application/dtos/incoming-message-dto.js'
-import type { SentMessageKey } from '../../../application/dtos/registration-metadata.js'
+import type { SentMessageKey } from '../../../application/dtos/sent-message-key.js'
 
 import { IWhatsAppService } from './iwhatsapp-service.js'
 
@@ -25,7 +25,6 @@ import { resolveWhatsAppVersion } from './whatsapp-version.js'
 
 import {
   BOT_REPLY_PREFIX,
-  GROUP_COMMAND_PREFIX,
   WhatsAppMode,
   type WhatsAppSettings,
 } from './whatsapp-settings.js'
@@ -192,11 +191,7 @@ class WhatsAppService extends IWhatsAppService {
       this.connectionChanged(socket, update),
     )
     socket.ev.on('messages.upsert', ({ messages, type }) =>
-      this.messagesChanged(
-        socket,
-        messages,
-        type
-      ),
+      this.messagesChanged(socket, messages, type),
     )
   }
 
@@ -219,21 +214,12 @@ class WhatsAppService extends IWhatsAppService {
       throw new Error('WhatsApp desconectado.')
     }
 
-    const reply =
-      this._options.mode === WhatsAppMode.Group
-        ? `${text}\n\nNo grupo, use ${GROUP_COMMAND_PREFIX} antes do comando.`
-        : text
-
-    for (const chunk of splitReply(reply, 3500 - BOT_REPLY_PREFIX.length)) {
+    for (const chunk of splitReply(text, 3500 - BOT_REPLY_PREFIX.length)) {
       const message = await this._socket.sendMessage(destination, {
         text: `${BOT_REPLY_PREFIX}${chunk}`,
       })
 
-      this.recordSent(
-        destination,
-        message,
-        sent
-      )
+      this.recordSent(destination, message, sent)
     }
   }
 
@@ -343,10 +329,10 @@ class WhatsAppService extends IWhatsAppService {
     const status = (
       update.lastDisconnect?.error as
         | {
-          output?: {
-            statusCode?: number
+            output?: {
+              statusCode?: number
+            }
           }
-        }
         | undefined
     )?.output?.statusCode
 
@@ -389,12 +375,7 @@ class WhatsAppService extends IWhatsAppService {
           30000,
         )
         socket.ev.on('connection.update', (update) =>
-          this.groupConnectionChanged(
-            socket,
-            update,
-            resolve,
-            reject
-          ),
+          this.groupConnectionChanged(socket, update, resolve, reject),
         )
       })
     } finally {
@@ -440,11 +421,7 @@ class WhatsAppService extends IWhatsAppService {
     }
 
     if (update.connection === 'open') {
-      this.fetchGroups(
-        socket,
-        resolve,
-        reject
-      )
+      this.fetchGroups(socket, resolve, reject)
     }
   }
 

@@ -1,13 +1,8 @@
-# Allowlist: credentials, sessions, databases and local dependencies never enter the context.
+# Only image definitions and explicitly listed bootstrap scripts enter the context.
 **
 !Dockerfile
 !.dockerignore
-!package.json
-!package-lock.json
-!.node-version
-!tsconfig.json
-!tsconfig.build.json
-!src/
-!src/**
 !deploy/
+deploy/**
 !deploy/container-entrypoint.sh
+!deploy/container-runtime.sh

@@ -48,11 +48,7 @@ async function phoneJid(
     return normalized
   }
 
-  return resolvePhoneNumber(
-    normalized,
-    alternate,
-    resolveLid
-  )
+  return resolvePhoneNumber(normalized, alternate, resolveLid)
 }
 
 async function resolvePhoneNumber(
@@ -110,21 +106,13 @@ async function ownSender(
     return
   }
 
-  const own = await phoneJid(
-    options.ownJid,
-    undefined,
-    options.resolveLid
-  )
+  const own = await phoneJid(options.ownJid, undefined, options.resolveLid)
 
   if (options.mode === WhatsAppMode.Group) {
     return own
   }
 
-  return selfDestination(
-    message,
-    own,
-    options
-  )
+  return selfDestination(message, own, options)
 }
 
 async function selfDestination(
@@ -189,7 +177,7 @@ function groupCommand(
   options: Authorization,
 ): string | undefined {
   if (/^!tracker(?:\s|$)/i.test(text)) {
-    return text.slice(GROUP_COMMAND_PREFIX.length).trim() || undefined
+    return text.slice(GROUP_COMMAND_PREFIX.length).trim()
   }
 
   const tokens = mentionedBotTokens(message, options)
@@ -205,13 +193,11 @@ function withoutMentionTokens(
   text: string,
   tokens: ReadonlySet<string>,
 ): string | undefined {
-  return (
-    text
-      .split(/\s+/)
-      .filter((token) => !tokens.has(token))
-      .join(' ')
-      .trim() || undefined
-  )
+  return text
+    .split(/\s+/)
+    .filter((token) => !tokens.has(token))
+    .join(' ')
+    .trim()
 }
 
 function acceptsDestination(jid: string, options: Authorization): boolean {
@@ -261,14 +247,18 @@ function commandText(
   options: Authorization,
 ): string | undefined {
   if (options.mode === WhatsAppMode.Group) {
-    return groupCommand(
-      message,
-      text,
-      options
-    )
+    return groupCommand(message, text, options)
   }
 
   return text
+}
+
+function wasBotMentioned(
+  message: WAMessage,
+  text: string,
+  options: Authorization,
+): boolean {
+  return commandText(message, text, options) !== undefined
 }
 
 async function authorizeIncoming(
@@ -285,16 +275,26 @@ async function authorizeIncoming(
     return
   }
 
-  return authorizeText(
+  if (!wasBotMentioned(
     message,
     text,
-    options
+    options,
+  )) {
+    return
+  }
+
+  const command = commandText(message, text, options)
+
+  return authorizeText(
+    message,
+    command || 'Olá',
+    options,
   )
 }
 
 async function authorizeText(
   message: WAMessage,
-  text: string,
+  command: string,
   options: Authorization,
 ): Promise<IncomingMessageDto | undefined> {
   const sender = await authorizedSender(message, options)
@@ -303,20 +303,10 @@ async function authorizeText(
     return
   }
 
-  const command = commandText(
-    message,
-    text,
-    options
-  )
-
-  if (!command) {
-    return
-  }
-
   return incomingMessageFromWhatsApp(
     message,
     sender,
-    command
+    command,
   )
 }
 

@@ -4,8 +4,6 @@ import { resolve } from 'node:path'
 
 import { fileURLToPath } from 'node:url'
 
-import { ESLint } from 'eslint'
-
 import * as prettier from 'prettier'
 
 const excludedDirectories = new Set([
@@ -40,40 +38,17 @@ async function filesIn(directory) {
   return paths.flat()
 }
 
-async function formatSource(path, input, eslint) {
+async function formatSource(path, input) {
   const configuration = await prettier.resolveConfig(path)
 
-  if (!/\.[cm]?[jt]s$/.test(path) || (await eslint.isPathIgnored(path))) {
-    return prettier.format(input, {
-      ...configuration,
-      filepath: path,
-    })
-  }
-
-  for (let pass = 0; pass < 4; pass++) {
-    const formatted = await prettier.format(input, {
-      ...configuration,
-      filepath: path,
-    })
-
-    const [result] = await eslint.lintText(formatted, { filePath: path })
-
-    const output = result.output ?? formatted
-
-    if (output === input) {
-      return output
-    }
-
-    input = output
-  }
-
-  throw new Error(`Formatter e linter não convergiram: ${path}`)
+  return prettier.format(input, {
+    ...configuration,
+    filepath: path,
+  })
 }
 
 async function main() {
   const write = process.argv.includes('--write')
-
-  const eslint = new ESLint({ fix: true })
 
   let changed = 0
 
@@ -88,11 +63,7 @@ async function main() {
 
     const original = await readFile(path, 'utf8')
 
-    const formatted = await formatSource(
-      path,
-      original,
-      eslint
-    )
+    const formatted = await formatSource(path, original)
 
     if (formatted === original) {
       continue

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ProcessMessageService } from '../../../src/application/services/process-message-service.js'
+import { ProcessMessageService } from '../../../src/application/service/message-processor/process-message-service.js'
 import { TextPresenter } from '../../../src/application/adapters/presentation/text-presenter.js'
 import { notice } from '../../../src/application/mappers/bot-reply-mapper.js'
 import type { IncomingMessageDto } from '../../../src/application/dtos/incoming-message-dto.js'

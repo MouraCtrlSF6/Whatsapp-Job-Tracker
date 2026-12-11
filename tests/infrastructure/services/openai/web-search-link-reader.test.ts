@@ -3,26 +3,35 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   WebSearchLinkReader,
   SearchOutcome,
-  type SearchClient,
 } from '../../../../src/infrastructure/services/openai/web-search-link-reader.js'
 
 import { LinkReadMethod } from '../../../../src/application/enums/link-read-method.js'
 
 import { searchResponse } from '../../../support/search-response.js'
 
+const sdk = vi.hoisted(() => ({ create: vi.fn(), construct: vi.fn() }))
+
+vi.mock('openai', () => ({
+  default: class {
+    responses = { create: sdk.create }
+
+    constructor(options: unknown) {
+      sdk.construct(options)
+    }
+  },
+}))
+
 const link = 'https://example.org/jobs/42?source=test'
 
 function setup() {
-  const client = {
-    create: vi
-      .fn<SearchClient['create']>()
-      .mockResolvedValue(searchResponse(link)),
-  }
+  sdk.create = vi.fn().mockResolvedValue(searchResponse(link))
+
+  const client = { create: sdk.create }
 
   const report = vi.fn()
 
   const reader = new WebSearchLinkReader(
-    client,
+    'test-key',
     'configured-model',
     { now: () => 100 },
     report,
@@ -200,7 +209,7 @@ describe('extração isolada com busca web', () => {
 
     await vi.advanceTimersByTimeAsync(30000)
     await rejected
-    expect(client.create.mock.calls[0]![1].aborted).toBe(true)
+    expect(client.create.mock.calls[0]![1].signal.aborted).toBe(true)
     expect(report).toHaveBeenCalledWith(
       expect.objectContaining({ outcome: SearchOutcome.Timeout }),
     )

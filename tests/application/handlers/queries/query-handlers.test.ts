@@ -37,11 +37,11 @@ describe('handlers de consulta', () => {
     jobs.snapshot.records = [record(job)]
 
     expect(
-      (await jobs.queryHandlers.findByExternalId.handle(' 00042 ')).job.id,
+      (await jobs.queryHandlers.findByExternalId.handle(' 00042 '))?.job.id,
     ).toBe('00042')
     await expect(
       jobs.queryHandlers.findByExternalId.handle('42'),
-    ).rejects.toThrow('Nenhuma vaga')
+    ).resolves.toBeUndefined()
     await expect(
       jobs.queryHandlers.findByExternalId.handle(' '),
     ).rejects.toThrow('Informe o ID')

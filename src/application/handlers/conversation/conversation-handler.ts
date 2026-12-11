@@ -1,14 +1,13 @@
 import { ProposalState } from '../../../domain/change-proposals/proposal-values.js'
-import { ProposalKind } from '../../../domain/change-proposals/proposal-values.js'
-import { ReplyKind } from '../../enums/reply-kind.js'
-import { RegistrationAction } from '../../dtos/registration-metadata.js'
+import { BusinessError, InternalError } from '../../../domain/errors.js'
 import { ApplicationStatus } from '../../../domain/job-applications/application-status.js'
-import type { BotReply } from '../../dtos/bot-reply.js'
-import { ConversationCommand } from '../../enums/conversation-command.js'
-import { notice } from '../../mappers/bot-reply-mapper.js'
-import type { ConversationAgent } from '../../../infrastructure/services/openai/conversation-agent.js'
 import type { HistoryStore } from '../../../infrastructure/persistence/sqlite/history-store.js'
-import type { ToolExecutor } from '../../ports.js'
+import type { IConversationAgent } from '../../../infrastructure/services/openai/agents/conversation/iconversation-agent.js'
+import type { BotReply } from '../../dtos/bot-reply.js'
+import { MessageCleanupAction } from '../../enums/message-cleanup-action.js'
+import { ConversationCommand } from '../../enums/conversation-command.js'
+import { ReplyKind } from '../../enums/reply-kind.js'
+import { notice } from '../../mappers/bot-reply-mapper.js'
 import type { ICancelProposalHandler } from '../cancel-proposal/icancel-proposal-handler.js'
 import type { IConfirmProposalHandler } from '../confirm-proposal/iconfirm-proposal-handler.js'
 import type { IDismissProposalHandler } from '../dismiss-proposal/idismiss-proposal-handler.js'
@@ -28,14 +27,29 @@ class ConversationHandler extends IConversationHandler {
     private readonly _cancelProposalHandler: ICancelProposalHandler,
     private readonly _dismissProposalHandler: IDismissProposalHandler,
     private readonly _getPendingProposalHandler: IGetPendingProposalHandler,
-    private readonly _conversationAgent: ConversationAgent,
-    private readonly _toolExecutor: ToolExecutor,
+    private readonly _conversationAgent: IConversationAgent,
     private readonly _messageHistory: HistoryStore,
   ) {
     super()
   }
 
   async handle(text: string): Promise<BotReply> {
+    try {
+      return await this.runInstructionsInternally(text)
+    } catch (error) {
+      if (error instanceof InternalError) {
+        return this.askAgent(text)
+      }
+
+      if (error instanceof BusinessError) {
+        return this.fallbackInstructionsToAgent(error, text)
+      }
+
+      throw error
+    }
+  }
+
+  private runInstructionsInternally(text: string): Promise<BotReply> {
     const [command = '', ...commandArguments] = text.trim().split(/\s+/)
 
     const argument = commandArguments.join(' ').trim()
@@ -50,15 +64,31 @@ class ConversationHandler extends IConversationHandler {
       ? handlers[commandName]
       : undefined
 
-    if (handler) {
-      return this.commandReply(
-        commandName,
-        handler,
-        argument
+    if (!handler) {
+      throw new InternalError(
+        'Nenhum handler definido para a instrução fornecida.',
       )
     }
 
-    return this.askAgent(text)
+    return this.commandReply(commandName, handler, argument)
+  }
+
+  private fallbackInstructionsToAgent(
+    error: BusinessError,
+    text: string,
+  ): Promise<BotReply> {
+    const replyHeader = `${error.message}\n_Comando encaminhado ao agente:_\n`
+
+    return this.askAgent(text).then((agentReply) => {
+      if (agentReply.kind !== ReplyKind.Notice) {
+        return agentReply
+      }
+
+      return {
+        ...agentReply,
+        text: replyHeader + agentReply.text,
+      }
+    })
   }
 
   private async commandReply(
@@ -78,8 +108,6 @@ class ConversationHandler extends IConversationHandler {
       return handler(argument)
     }
 
-    const before = this._getPendingProposalHandler.handle()
-
     const reply = await handler(argument)
 
     if (reply.kind === ReplyKind.Committed) {
@@ -91,23 +119,21 @@ class ConversationHandler extends IConversationHandler {
     if (!pending) {
       return {
         ...reply,
-        registration: { action: RegistrationAction.End },
+        cleanup: { action: MessageCleanupAction.End },
       }
     }
 
-    return before?.kind === ProposalKind.Create
-      ? this.registrationReply(reply, pending)
-      : reply
+    return this.cleanupReply(reply, pending)
   }
 
-  private registrationReply(
+  private cleanupReply(
     reply: BotReply,
     pending: NonNullable<ReturnType<IGetPendingProposalHandler['handle']>>,
   ): BotReply {
     return {
       ...reply,
-      registration: {
-        action: RegistrationAction.Continue,
+      cleanup: {
+        action: MessageCleanupAction.Continue,
         proposalId: pending.id,
         expiresAt:
           pending.state === ProposalState.Prepared
@@ -207,19 +233,14 @@ class ConversationHandler extends IConversationHandler {
     if (pending && pending.state !== ProposalState.Prepared) {
       const reply = await this._reconcileProposalHandler.handle()
 
-      return pending.kind === ProposalKind.Create
-        ? this.registrationReply(reply, pending)
-        : reply
+      return this.cleanupReply(reply, pending)
     }
 
-    return this._conversationAgent.answer(
-      {
-        text,
-        history: this._messageHistory.history(),
-        pending,
-      },
-      this._toolExecutor,
-    )
+    return this._conversationAgent.answer({
+      text,
+      history: this._messageHistory.history(),
+      pending,
+    })
   }
 }
 

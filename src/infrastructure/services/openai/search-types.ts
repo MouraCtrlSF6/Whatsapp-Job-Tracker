@@ -11,10 +11,6 @@ type SearchRequest = ResponseCreateParamsNonStreaming & {
   max_tool_calls: number
 }
 
-interface SearchClient {
-  create(request: SearchRequest, signal: AbortSignal): Promise<SearchResponse>
-}
-
 enum SearchOutcome {
   Success = 'success',
   SourceMismatch = 'source_mismatch',
@@ -42,10 +38,4 @@ interface SearchAttempt {
 
 export { SearchOutcome }
 
-export type {
-  SearchResponse,
-  SearchRequest,
-  SearchClient,
-  SearchMetrics,
-  SearchAttempt,
-}
+export type { SearchResponse, SearchRequest, SearchMetrics, SearchAttempt }

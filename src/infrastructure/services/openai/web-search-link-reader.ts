@@ -12,33 +12,28 @@ import { SEARCH_INSTRUCTIONS } from './search-instructions.js'
 import { SearchOutcome } from './search-types.js'
 import type {
   SearchAttempt,
-  SearchClient,
   SearchMetrics,
   SearchRequest,
   SearchResponse,
 } from './search-types.js'
 
-function searchResponsesClient(apiKey: string): SearchClient {
-  const client = new OpenAI({
-    apiKey,
-    timeout: 30000,
-    maxRetries: 0,
-  })
-
-  return {
-    create: (request, signal) => client.responses.create(request, { signal }),
-  }
-}
-
 class WebSearchLinkReader implements LinkReader {
+  private readonly _client: OpenAI
+
   constructor(
-    private readonly _client: SearchClient,
+    apiKey: string,
     private readonly _model: string,
     private readonly _clock: Clock,
     private readonly _report: (metrics: SearchMetrics) => void,
     private readonly _resolve: AddressResolver = (host) =>
       lookup(host, { all: true }),
-  ) {}
+  ) {
+    this._client = new OpenAI({
+      apiKey,
+      timeout: 30000,
+      maxRetries: 0,
+    })
+  }
 
   async read(link: string): ReturnType<LinkReader['read']> {
     const url = new URL(normalizedLink(link))
@@ -56,25 +51,13 @@ class WebSearchLinkReader implements LinkReader {
 
     try {
       attempt.response = await Promise.race([
-        this.search(
-          url,
-          controller.signal,
-          attempt
-        ),
+        this.search(url, controller.signal, attempt),
         deadline.expired,
       ])
 
-      return this.result(
-        attempt.response,
-        url,
-        attempt
-      )
+      return this.result(attempt.response, url, attempt)
     } catch (error) {
-      throw this.failure(
-        error,
-        controller.signal,
-        attempt
-      )
+      throw this.failure(error, controller.signal, attempt)
     } finally {
       clearTimeout(deadline.timeout)
       this.report(attempt, startedAt)
@@ -107,7 +90,7 @@ class WebSearchLinkReader implements LinkReader {
     signal.throwIfAborted()
     attempt.attempted = true
 
-    return this._client.create(this.request(url), signal)
+    return this._client.responses.create(this.request(url), { signal })
   }
 
   private request(url: URL): SearchRequest {
@@ -173,11 +156,7 @@ class WebSearchLinkReader implements LinkReader {
       return error
     }
 
-    return this.externalFailure(
-      error,
-      signal,
-      attempt
-    )
+    return this.externalFailure(error, signal, attempt)
   }
 
   private externalFailure(
@@ -230,6 +209,6 @@ class WebSearchLinkReader implements LinkReader {
   }
 }
 
-export { WebSearchLinkReader, searchResponsesClient, SearchOutcome }
+export { WebSearchLinkReader, SearchOutcome }
 
-export type { SearchClient, SearchResponse, SearchMetrics }
+export type { SearchResponse, SearchMetrics }

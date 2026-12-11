@@ -1,7 +1,7 @@
 import { BusinessError } from '../../../domain/errors.js'
 import { TrackedJobRecordDto } from '../../dtos/tracked-job-record-dto.js'
-import { IFindJobByRefHandler } from './ifind-job-by-ref-handler.js'
 import type { IReadJobsHandler } from '../read-jobs/iread-jobs-handler.js'
+import { IFindJobByRefHandler } from './ifind-job-by-ref-handler.js'
 
 class FindJobByRefHandler extends IFindJobByRefHandler {
   constructor(private readonly _readJobsHandler: IReadJobsHandler) {

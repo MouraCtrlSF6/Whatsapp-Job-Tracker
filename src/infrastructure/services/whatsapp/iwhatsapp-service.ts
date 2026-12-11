@@ -1,5 +1,5 @@
 import type { MessageSender } from './message-sender.js'
-import type { SentMessageKey } from '../../../application/dtos/registration-metadata.js'
+import type { SentMessageKey } from '../../../application/dtos/sent-message-key.js'
 
 abstract class IWhatsAppService implements MessageSender {
   abstract start(): Promise<void>

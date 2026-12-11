@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import qrcode from 'qrcode-terminal'
 
-import { WhatsAppService } from '../../../../src/infrastructure/services/whatsapp/whatsapp-service.js'
 import { splitReply } from '../../../../src/infrastructure/services/whatsapp/adapters/reply-chunks.js'
+import { WhatsAppService } from '../../../../src/infrastructure/services/whatsapp/whatsapp-service.js'
 
 import type { IncomingMessageDto } from '../../../../src/application/dtos/incoming-message-dto.js'
 import {
@@ -106,11 +106,7 @@ describe('ciclo de conexão WhatsApp', () => {
         fromMe: true,
       },
     })
-    await client.send(
-      '5511999999999@s.whatsapp.net',
-      'Resposta',
-      sent
-    )
+    await client.send('5511999999999@s.whatsapp.net', 'Resposta', sent)
 
     expect(sent).toHaveBeenCalledExactlyOnceWith({
       id: 'application-only',
@@ -143,21 +139,13 @@ describe('ciclo de conexão WhatsApp', () => {
       .mockRejectedValueOnce(new Error('Offline'))
 
     await expect(
-      client.send(
-        'destination',
-        'x'.repeat(5000),
-        sent
-      ),
+      client.send('destination', 'x'.repeat(5000), sent),
     ).rejects.toThrow('Offline')
     expect(sent).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: 'first' }),
     )
     mocks.socket.sendMessage.mockResolvedValueOnce({ key: { fromMe: true } })
-    await client.send(
-      'destination',
-      'Sem chave',
-      sent
-    )
+    await client.send('destination', 'Sem chave', sent)
     expect(sent).toHaveBeenCalledTimes(1)
   })
 
@@ -463,7 +451,7 @@ describe('ciclo de conexão WhatsApp', () => {
     expect(receive).toHaveBeenCalledTimes(1)
   })
 
-  it('filtra grupos no socket e orienta o uso do prefixo nas confirmações', async () => {
+  it('filtra grupos no socket', async () => {
     client = new WhatsAppService({
       authDirectory: 'test-auth',
       authorizedPhones: ['5511999999999'],
@@ -511,8 +499,9 @@ describe('ciclo de conexão WhatsApp', () => {
       }),
     )
     await client.send('123@g.us', 'Para gravar, responda confirmar ABCDEF.')
+
     expect(mocks.socket.sendMessage).toHaveBeenCalledWith('123@g.us', {
-      text: expect.stringContaining('use !tracker'),
+      text: `${BOT_REPLY_PREFIX}Para gravar, responda confirmar ABCDEF.`,
     })
   })
 })

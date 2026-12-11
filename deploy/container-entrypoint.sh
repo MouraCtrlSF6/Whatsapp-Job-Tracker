@@ -23,5 +23,5 @@ exec flock --exclusive --nonblock --conflict-exit-code 75 --no-fork \
       exit 64
     fi
     rm -f -- "${DATABASE_PATH}.lock"
-    exec "$@"
+    exec /usr/local/bin/tracker-runtime "$@"
   ' tracker-runtime "$@"

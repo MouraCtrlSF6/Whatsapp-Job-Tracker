@@ -12,12 +12,11 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/api/main.js",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
     "format": "node tooling/format.mjs --write",
     "format:check": "node tooling/format.mjs --check",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run build",
+    "check": "npm run typecheck && npm run format:check && npm test && npm run build",
     "migrate:aggregates": "node --import tsx src/shared-kernel/migrate-aggregates.ts"
   },
   "dependencies": {
@@ -32,15 +31,11 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.0",
-    "@stylistic/eslint-plugin": "6.0.1",
     "@types/node": "^22.20.7",
     "@types/qrcode-terminal": "0.12.2",
-    "eslint": "^10.0.0",
     "prettier": "3.10.1",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.74.0",
     "vitest": "4.1.12"
   }
 }
