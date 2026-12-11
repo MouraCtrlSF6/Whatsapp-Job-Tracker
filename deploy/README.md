@@ -17,6 +17,8 @@ A substituição utilizou o snapshot consistente `bots-cutover-20261204`, criado
 
 ## Descrição sequencial da implantação
 
+Última atualização: em 05/12/2026, a revisão `d2de236252a0633174c6dc870bd7862afe743eac` foi publicada como `release-20261205-d2de236252a0`, digest `sha256:c643e18b001248d320b3174412cc43c7eb63ba475d9ace84229c9300a506339b`, e ativada em `Bots`. Passaram tipos, lint, build, 312 testes e a verificação isolada do container; `format:check` encontrou 176 arquivos fora do padrão. O SQLite foi validado e os dados, a sessão e a configuração foram preservados em `/var/backups/tracker/release-20261205-d2de236`. Os logs confirmaram inicialização e conexão WhatsApp, sem reinícios inesperados. O container `jornal-de-vagas` foi preservado. Comandos reais pelo WhatsApp não foram enviados como validação.
+
 1. O projeto passa por tipos, lint, testes e build. O Dockerfile constrói para Linux/amd64, compila o TypeScript e mantém somente Node.js e dependências de produção na imagem final. A versão é conferida contra `.node-version`. O contexto de build usa uma lista de inclusão que exclui segredos e dados locais.
 2. A imagem é validada sem rede, sem root e com dados temporários. São exercitados SQLite persistente, execução exclusiva, encerramento por sinal e recuperação após queda.
 3. O computador assume `TrackerEcrPublish`, autentica o cliente do registro e publica uma tag imutável. O digest retornado pelo ECR identifica a imagem aprovada. O token de publicação é descartado depois da operação.
