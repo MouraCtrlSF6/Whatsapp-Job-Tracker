@@ -6,14 +6,14 @@ import { ReplyKind } from '../../../enums/reply-kind.js'
 import { notice } from '../../../mappers/bot-reply-mapper.js'
 import type { ICountJobsHandler } from '../../count-jobs/icount-jobs-handler.js'
 import type { IFindJobByExternalIdHandler } from '../../find-job-by-external-id/ifind-job-by-external-id-handler.js'
-import { IFindJobByRefHandler } from '../../find-job-by-ref/ifind-job-by-ref-handler.js'
+import { IFindJobByInternalIdHandler } from '../../find-job-by-internal-id-handler/ifind-job-by-internal-id-handler.js'
 import type { IListJobsHandler } from '../../list-jobs/ilist-jobs-handler.js'
 import type { IPrepareEditProposalHandler } from '../../prepare-edit-proposal/iprepare-edit-proposal-handler.js'
 import { IJobCommands } from './ijob-commands.js'
 
 class JobCommands implements IJobCommands {
   constructor(
-    private readonly _findJobByRefHandler: IFindJobByRefHandler,
+    private readonly _findJobByInternalIdHandler: IFindJobByInternalIdHandler,
     private readonly _findJobByExternalIdHandler: IFindJobByExternalIdHandler,
     private readonly _listJobsHandler: IListJobsHandler,
     private readonly _countJobsHandler: ICountJobsHandler,
@@ -60,7 +60,7 @@ class JobCommands implements IJobCommands {
     const recordByExternalId = await this._findJobByExternalIdHandler.handle(id)
 
     const record =
-      recordByExternalId ?? (await this._findJobByRefHandler.handle(id))
+      recordByExternalId ?? (await this._findJobByInternalIdHandler.handle(id))
 
     if (!record) {
       throw new BusinessError('Nenhuma vaga encontrada com esse ID.')

@@ -8,7 +8,7 @@ class FindJobByRefHandler extends IFindJobByRefHandler {
     super()
   }
 
-  async handle(ref: string): Promise<TrackedJobRecordDto | undefined> {
+  async handle(ref: string): Promise<TrackedJobRecordDto> {
     const matches = (await this._readJobsHandler.handle()).records.filter(
       (record) => record.ref === ref,
     )
@@ -19,7 +19,7 @@ class FindJobByRefHandler extends IFindJobByRefHandler {
       )
     }
 
-    return matches[0]
+    return matches[0]!
   }
 }
 

@@ -13,6 +13,8 @@ import { DismissProposalHandler } from '../../application/handlers/dismiss-propo
 import { IDismissProposalHandler } from '../../application/handlers/dismiss-proposal/idismiss-proposal-handler.js'
 import { FindJobByExternalIdHandler } from '../../application/handlers/find-job-by-external-id/find-job-by-external-id-handler.js'
 import { IFindJobByExternalIdHandler } from '../../application/handlers/find-job-by-external-id/ifind-job-by-external-id-handler.js'
+import { FindJobByInternalIdHandler } from '../../application/handlers/find-job-by-internal-id-handler/find-job-by-internal-id-handler.js'
+import { IFindJobByInternalIdHandler } from '../../application/handlers/find-job-by-internal-id-handler/ifind-job-by-internal-id-handler.js'
 import { FindJobByRefHandler } from '../../application/handlers/find-job-by-ref/find-job-by-ref-handler.js'
 import { IFindJobByRefHandler } from '../../application/handlers/find-job-by-ref/ifind-job-by-ref-handler.js'
 import { GetPendingProposalHandler } from '../../application/handlers/get-pending-proposal/get-pending-proposal-handler.js'
@@ -270,7 +272,7 @@ class DependencyInjection {
       JobCommands,
       () =>
         new JobCommands(
-          this.getInstance(IFindJobByRefHandler),
+          this.getInstance(IFindJobByInternalIdHandler),
           this.getInstance(IFindJobByExternalIdHandler),
           this.getInstance(IListJobsHandler),
           this.getInstance(ICountJobsHandler),
@@ -342,6 +344,10 @@ class DependencyInjection {
       this.createFindJobByExternalIdHandler.bind(this),
     )
     this._factories.set(
+      IFindJobByInternalIdHandler,
+      this.createFindJobByInternalIdHandler.bind(this),
+    )
+    this._factories.set(
       IFindJobByRefHandler,
       this.createFindJobByRefHandler.bind(this),
     )
@@ -410,6 +416,10 @@ class DependencyInjection {
 
   private createFindJobByExternalIdHandler(): IFindJobByExternalIdHandler {
     return new FindJobByExternalIdHandler(this.getInstance(IReadJobsHandler))
+  }
+
+  private createFindJobByInternalIdHandler(): IFindJobByInternalIdHandler {
+    return new FindJobByInternalIdHandler(this.getInstance(IReadJobsHandler))
   }
 
   private createFindJobByRefHandler(): IFindJobByRefHandler {

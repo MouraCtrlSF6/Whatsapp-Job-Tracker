@@ -40,7 +40,7 @@ class ConversationHandler extends IConversationHandler {
 
   async handle(text: string): Promise<BotReply> {
     try {
-      return this.runInstructionsInternally(text)
+      return await this.runInstructionsInternally(text)
     } catch (error) {
       if (error instanceof InternalError) {
         return this.askAgent(text)
