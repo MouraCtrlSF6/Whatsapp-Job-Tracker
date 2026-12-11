@@ -30,8 +30,8 @@ if ! id tracker >/dev/null 2>&1; then
   useradd --system --user-group --home-dir /var/lib/tracker --shell /usr/sbin/nologin tracker
 fi
 
-install -d -o root -g tracker -m 0750 /opt/tracker /etc/tracker
-install -d -o tracker -g tracker -m 0700 /var/lib/tracker /var/lib/tracker/whatsapp
+install -d -o root -g tracker -m 0750 /opt/tracker /etc/tracker /etc/tracker/git
+install -d -o tracker -g tracker -m 0700 /var/lib/tracker /var/lib/tracker/whatsapp /var/lib/tracker-runtime
 
 if ! swapon --show=NAME --noheadings | grep -Fxq /swapfile; then
   if [ ! -e /swapfile ]; then

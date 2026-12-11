@@ -17,10 +17,15 @@ test -f /etc/tracker/google-service-account.json
 test -d /var/lib/tracker/whatsapp
 test -f /var/lib/tracker/bot.sqlite
 test -f /opt/tracker/compose.yaml
+test -f /etc/tracker/git/tracker
+test -f /etc/tracker/git/known_hosts
 test "$(systemctl is-active tracker.service || true)" != active
 
+install -d -o tracker -g tracker -m 0700 /var/lib/tracker-runtime
+
 auth_dir=$(mktemp -d /run/tracker-ecr.XXXXXX)
-trap 'docker --config "$auth_dir" logout 987653905830.dkr.ecr.sa-east-1.amazonaws.com >/dev/null 2>&1 || true; rm -f -- "$auth_dir/config.json"; rmdir -- "$auth_dir"' EXIT
+metadata=
+trap 'docker --config "$auth_dir" logout 987653905830.dkr.ecr.sa-east-1.amazonaws.com >/dev/null 2>&1 || true; rm -f -- "$auth_dir/config.json"; rmdir -- "$auth_dir"; if [ -n "$metadata" ]; then rm -f -- "$metadata"; fi' EXIT
 
 # A pull-only ECR password is supplied over SSH stdin. AWS access keys are never
 # stored on this host. Discard the password before starting the application.
@@ -35,6 +40,12 @@ metadata=$(mktemp /etc/tracker/deploy.env.XXXXXX)
 printf 'TRACKER_IMAGE=%s\nTRACKER_UID=%s\nTRACKER_GID=%s\n' "$image" "$(id -u tracker)" "$(id -g tracker)" > "$metadata"
 chmod 0600 "$metadata"
 docker compose --env-file "$metadata" -f /opt/tracker/compose.yaml config --quiet
+# A prepared checkout survives image changes. On first deployment, clone and
+# compile without starting WhatsApp; retain the old metadata if preparation fails.
+if [ -f /etc/tracker/deploy.env ]; then
+  docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml stop tracker
+fi
+docker compose --env-file "$metadata" -f /opt/tracker/compose.yaml run --rm --no-deps tracker prepare
 mv -- "$metadata" /etc/tracker/deploy.env
 systemctl disable tracker.service
 docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml up -d --pull never --remove-orphans
