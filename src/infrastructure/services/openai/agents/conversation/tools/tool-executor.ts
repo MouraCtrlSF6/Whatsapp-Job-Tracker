@@ -1,20 +1,24 @@
-import type { LinkReader } from '../infrastructure/services/links/link-reader.js'
-import type { IQueryJobsHandler } from './handlers/query-jobs/iquery-jobs-handler.js'
-import type { IPrepareEditProposalHandler } from './handlers/prepare-edit-proposal/iprepare-edit-proposal-handler.js'
-import type { IPrepareCreateProposalHandler } from './handlers/prepare-create-proposal/iprepare-create-proposal-handler.js'
-import { ToolResultKind } from './enums/tool-result-kind.js'
-import { ToolName } from './enums/tool-name.js'
+import type { LinkReader } from '../../../../links/link-reader.js'
+import type { IQueryJobsHandler } from '../../../../../../application/handlers/query-jobs/iquery-jobs-handler.js'
+import type { IPrepareEditProposalHandler } from '../../../../../../application/handlers/prepare-edit-proposal/iprepare-edit-proposal-handler.js'
+import type { IPrepareCreateProposalHandler } from '../../../../../../application/handlers/prepare-create-proposal/iprepare-create-proposal-handler.js'
+import { ToolResultKind } from '../../../../../../application/enums/tool-result-kind.js'
+import { ToolName } from '../../../../../../application/enums/tool-name.js'
 
-import { BusinessError } from '../domain/errors.js'
+import { BusinessError } from '../../../../../../domain/errors.js'
 
-import { httpLink, objectInput, textField } from '../domain/validation.js'
+import {
+  httpLink,
+  objectInput,
+  textField,
+} from '../../../../../../domain/validation.js'
 
-import type { ToolResult } from './dtos/tool-result.js'
+import type { ToolResult } from '../../../../../../application/dtos/tool-result.js'
 
-import type { ToolExecutor } from './ports.js'
-import { RegistrationAction } from './dtos/registration-metadata.js'
+import type { IToolExecutor } from './itool-executor.js'
+import { MessageCleanupAction } from '../../../../../../application/enums/message-cleanup-action.js'
 
-class DispatchTools implements ToolExecutor {
+class ToolExecutor implements IToolExecutor {
   constructor(
     private readonly _prepareCreateProposalHandler: IPrepareCreateProposalHandler,
     private readonly _prepareEditProposalHandler: IPrepareEditProposalHandler,
@@ -22,8 +26,8 @@ class DispatchTools implements ToolExecutor {
     private readonly _linkReader: LinkReader,
   ) {}
 
-  forMessage(): ToolExecutor {
-    return new DispatchTools(
+  forMessage(): IToolExecutor {
+    return new ToolExecutor(
       this._prepareCreateProposalHandler,
       this._prepareEditProposalHandler,
       this._queryJobsHandler,
@@ -38,13 +42,13 @@ class DispatchTools implements ToolExecutor {
       const failure =
         error instanceof BusinessError
           ? {
-            error: error.message,
-            details: error.details,
-          }
+              error: error.message,
+              details: error.details,
+            }
           : {
-            error:
-              'Serviço indisponível. Não invente resultados; tente novamente ou peça os dados por texto.',
-          }
+              error:
+                'Serviço indisponível. Não invente resultados; tente novamente ou peça os dados por texto.',
+            }
 
       return {
         kind: ToolResultKind.Data,
@@ -57,7 +61,7 @@ class DispatchTools implements ToolExecutor {
     const handlers: Partial<
       Record<ToolName, (input: unknown) => Promise<ToolResult>>
     > = {
-      [ToolName.BeginRegistration]: this.beginRegistration.bind(this),
+      [ToolName.BeginProposal]: this.beginProposal.bind(this),
       [ToolName.QueryJobs]: this.query.bind(this),
       [ToolName.ReadLink]: this.readLink.bind(this),
       [ToolName.PrepareCreate]: this.prepareCreate.bind(this),
@@ -86,20 +90,20 @@ class DispatchTools implements ToolExecutor {
     }
   }
 
-  private async beginRegistration(input: unknown): Promise<ToolResult> {
-    const request = objectInput(input, ['newRegistration'])
+  private async beginProposal(input: unknown): Promise<ToolResult> {
+    const request = objectInput(input, ['newProposal'])
 
-    if (typeof request.newRegistration !== 'boolean') {
-      throw new BusinessError('newRegistration deve ser booleano.')
+    if (typeof request.newProposal !== 'boolean') {
+      throw new BusinessError('newProposal deve ser booleano.')
     }
 
     return {
       kind: ToolResultKind.Data,
       value: { collecting: true },
-      registration: {
-        action: request.newRegistration
-          ? RegistrationAction.Start
-          : RegistrationAction.Continue,
+      cleanup: {
+        action: request.newProposal
+          ? MessageCleanupAction.Start
+          : MessageCleanupAction.Continue,
       },
     }
   }
@@ -127,11 +131,7 @@ class DispatchTools implements ToolExecutor {
   private async prepareEdit(input: unknown): Promise<ToolResult> {
     const request = objectInput(input, ['ref', 'job'])
 
-    const ref = textField(
-      request.ref,
-      'ref',
-      6000
-    )
+    const ref = textField(request.ref, 'ref', 6000)
 
     return {
       kind: ToolResultKind.Reply,
@@ -143,4 +143,4 @@ class DispatchTools implements ToolExecutor {
   }
 }
 
-export { DispatchTools }
+export { ToolExecutor }

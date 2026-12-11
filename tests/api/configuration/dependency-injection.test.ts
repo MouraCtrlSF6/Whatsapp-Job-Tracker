@@ -16,7 +16,7 @@ import { IPrepareCreateProposalHandler } from '../../../src/application/handlers
 
 import { IGetPendingProposalHandler } from '../../../src/application/handlers/get-pending-proposal/iget-pending-proposal-handler.js'
 
-import { IMessageProcessor } from '../../../src/application/services/imessage-processor.js'
+import { IMessageProcessor } from '../../../src/application/service/message-processor/imessage-processor.js'
 
 import { IWhatsAppService } from '../../../src/infrastructure/services/whatsapp/iwhatsapp-service.js'
 

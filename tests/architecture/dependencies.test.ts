@@ -27,18 +27,18 @@ function imports(path: string) {
     ts.isImportDeclaration(statement) &&
     ts.isStringLiteral(statement.moduleSpecifier)
       ? [
-        {
-          path: statement.moduleSpecifier.text,
-          typeOnly: statement.importClause?.isTypeOnly === true,
-          names:
-            statement.importClause?.namedBindings &&
+          {
+            path: statement.moduleSpecifier.text,
+            typeOnly: statement.importClause?.isTypeOnly === true,
+            names:
+              statement.importClause?.namedBindings &&
               ts.isNamedImports(statement.importClause.namedBindings)
-              ? statement.importClause.namedBindings.elements.map(
-                (element) => (element.propertyName ?? element.name).text,
-              )
-              : [],
-        },
-      ]
+                ? statement.importClause.namedBindings.elements.map(
+                    (element) => (element.propertyName ?? element.name).text,
+                  )
+                : [],
+          },
+        ]
       : [],
   )
 }
@@ -50,14 +50,12 @@ function dependencies(path: string): string[] {
 const pureSharedKernelFolders = ['contracts', 'constants', 'enums']
 
 const infrastructureContracts: Record<string, Record<string, string>> = {
-  'application/dispatch-tools.ts': {
-    'infrastructure/services/links/link-reader.js': 'LinkReader',
-  },
   'application/handlers/conversation/conversation-handler.ts': {
     'infrastructure/persistence/sqlite/history-store.js': 'HistoryStore',
-    'infrastructure/services/openai/conversation-agent.js': 'ConversationAgent',
+    'infrastructure/services/openai/agents/conversation/iconversation-agent.js':
+      'IConversationAgent',
   },
-  'application/services/process-message-service.ts': {
+  'application/service/message-processor/process-message-service.ts': {
     'infrastructure/persistence/sqlite/history-store.js': 'HistoryStore',
     'infrastructure/persistence/sqlite/message-ledger.js': 'MessageLedger',
     'infrastructure/services/whatsapp/message-sender.js': 'MessageSender',
@@ -89,11 +87,7 @@ describe('regra de dependências da arquitetura', () => {
       ...sourceFiles(join(sourceRoot, 'domain')),
       ...sourceFiles(join(sourceRoot, 'application')),
       ...pureSharedKernelFolders.flatMap((folder) =>
-        sourceFiles(join(
-          sourceRoot,
-          'shared-kernel',
-          folder
-        )),
+        sourceFiles(join(sourceRoot, 'shared-kernel', folder)),
       ),
     ]
 
@@ -128,11 +122,7 @@ describe('regra de dependências da arquitetura', () => {
           )
         }
 
-        expect(target).not.toBe(join(
-          sourceRoot,
-          'api',
-          'main.js'
-        ))
+        expect(target).not.toBe(join(sourceRoot, 'api', 'main.js'))
 
         if (
           file.includes(`${join('src', 'domain')}`) ||
@@ -176,11 +166,7 @@ describe('regra de dependências da arquitetura', () => {
       active.add(file)
 
       for (const dependency of graph.get(file) ?? []) {
-        expect(dependency).not.toBe(join(
-          sourceRoot,
-          'api',
-          'main.ts'
-        ))
+        expect(dependency).not.toBe(join(sourceRoot, 'api', 'main.ts'))
         visit(dependency)
       }
 

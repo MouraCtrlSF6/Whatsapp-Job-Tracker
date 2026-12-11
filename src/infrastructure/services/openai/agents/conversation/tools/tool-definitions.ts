@@ -1,4 +1,4 @@
-import { ToolName } from '../../../application/enums/tool-name.js'
+import { ToolName } from '../../../../../../application/enums/tool-name.js'
 
 import type { FunctionTool } from 'openai/resources/responses/responses.js'
 
@@ -6,7 +6,7 @@ import {
   CONSULTANCY,
   REGIONS,
   STATUSES,
-} from '../../../shared-kernel/constants/job-constants.js'
+} from '../../../../../../shared-kernel/constants/job-constants.js'
 
 const fields: Record<
   string,
@@ -76,9 +76,9 @@ const filterProperties = Object.fromEntries(
 
 const TOOL_DEFINITIONS: FunctionTool[] = [
   definition(
-    ToolName.BeginRegistration,
-    'Marca uma resposta como parte de um cadastro, antes de ler links ou pedir dados. newRegistration=true somente para outro cadastro; false para iniciar ou continuar o mesmo.',
-    { newRegistration: { type: 'boolean' } },
+    ToolName.BeginProposal,
+    'Marca uma resposta como parte de uma proposta de cadastro ou edição, antes de selecionar vagas, ler links ou pedir dados. newProposal=true para outra vaga, troca entre cadastro e edição ou substituição do pedido; false para iniciar ou continuar a mesma operação, inclusive correções. Não usar em consultas independentes ou ajuda.',
+    { newProposal: { type: 'boolean' } },
   ),
   definition(
     ToolName.QueryJobs,

@@ -6,18 +6,15 @@ import { ApplicationStatus } from '../../src/domain/job-applications/application
 
 import { describe, expect, it, vi } from 'vitest'
 
-import {
-  OpenAIAgent,
-  type ResponsesClient,
-} from '../../src/infrastructure/services/openai/openai-agent.js'
+import { OpenAIAgent } from '../../src/infrastructure/services/openai/agents/conversation/conversation-agent.js'
 
 import { TextPresenter } from '../../src/application/adapters/presentation/text-presenter.js'
 
 import { ConversationHandler } from '../../src/application/handlers/conversation/conversation-handler.js'
 
-import { DispatchTools } from '../../src/application/dispatch-tools.js'
+import { ToolExecutor } from '../../src/infrastructure/services/openai/agents/conversation/tools/tool-executor.js'
 
-import { ProcessMessageService } from '../../src/application/services/process-message-service.js'
+import { ProcessMessageService } from '../../src/application/service/message-processor/process-message-service.js'
 
 import { SafeLinkReader } from '../../src/infrastructure/services/links/safe-link-reader.js'
 
@@ -31,6 +28,20 @@ import { FakeTime, job, MemoryJobs, MemoryState } from '../support/fakes.js'
 
 import { JobCommands } from '../../src/application/handlers/conversation/commands/job-commands.js'
 
+const sdk = vi.hoisted(() => ({
+  clients: new Map<string, { create: ReturnType<typeof vi.fn> }>(),
+}))
+
+vi.mock('openai', () => ({
+  default: class {
+    responses
+
+    constructor(options: { apiKey: string }) {
+      this.responses = sdk.clients.get(options.apiKey)!
+    }
+  },
+}))
+
 describe('fluxo completo com serviços simulados', () => {
   it('extrai link, pede confirmação, grava, edita e não duplica uma mensagem recebida', async () => {
     const state = new MemoryState()
@@ -39,13 +50,9 @@ describe('fluxo completo com serviços simulados', () => {
 
     const time = new FakeTime()
 
-    const prepare = createProposalHandlers(
-      jobs,
-      state,
-      time
-    )
+    const prepare = createProposalHandlers(jobs, state, time)
 
-    const client: ResponsesClient = {
+    const client = {
       create: vi
         .fn()
         .mockResolvedValueOnce({
@@ -84,6 +91,9 @@ describe('fluxo completo com serviços simulados', () => {
       ),
     }
 
+    sdk.clients.set('conversation-key', client)
+    sdk.clients.set('search-key', searchClient)
+
     const links = new LinksService(
       new SafeLinkReader(
         async () => [
@@ -99,7 +109,7 @@ describe('fluxo completo com serviços simulados', () => {
         }),
       ),
       new WebSearchLinkReader(
-        searchClient,
+        'search-key',
         'test-model',
         time,
         vi.fn(),
@@ -117,6 +127,7 @@ describe('fluxo completo com serviços simulados', () => {
 
     const conversation = new ConversationHandler(
       new JobCommands(
+        jobs.queryHandlers.findByInternalId,
         jobs.queryHandlers.findByExternalId,
         jobs.queryHandlers.list,
         jobs.queryHandlers.count,
@@ -127,12 +138,15 @@ describe('fluxo completo com serviços simulados', () => {
       prepare.cancel,
       prepare.dismiss,
       prepare.getPending,
-      new OpenAIAgent(client, 'test-model'),
-      new DispatchTools(
-        prepare.prepareCreate,
-        prepare.prepareEdit,
-        jobs.queryHandlers.execute,
-        links,
+      new OpenAIAgent(
+        'conversation-key',
+        'test-model',
+        new ToolExecutor(
+          prepare.prepareCreate,
+          prepare.prepareEdit,
+          jobs.queryHandlers.execute,
+          links,
+        ),
       ),
       state,
     )

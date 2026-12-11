@@ -1,17 +1,17 @@
-import type { OperationalLogger } from '../../shared-kernel/contracts/operational-logger.js'
-import { BusinessError } from '../../domain/errors.js'
-import type { ReplyPresenter } from '../adapters/presentation/reply-presenter.js'
+import { BusinessError } from '../../../domain/errors.js'
+import type { OperationalLogger } from '../../../shared-kernel/contracts/operational-logger.js'
+import type { ReplyPresenter } from '../../adapters/presentation/reply-presenter.js'
 
-import type { IncomingMessageDto } from '../dtos/incoming-message-dto.js'
-import { notice } from '../mappers/bot-reply-mapper.js'
+import type { IncomingMessageDto } from '../../dtos/incoming-message-dto.js'
+import { notice } from '../../mappers/bot-reply-mapper.js'
 
-import type { HistoryStore } from '../../infrastructure/persistence/sqlite/history-store.js'
-import type { IConversationHandler } from '../ports.js'
-import type { MessageLedger } from '../../infrastructure/persistence/sqlite/message-ledger.js'
-import type { MessageSender } from '../../infrastructure/services/whatsapp/message-sender.js'
+import type { HistoryStore } from '../../../infrastructure/persistence/sqlite/history-store.js'
+import type { MessageLedger } from '../../../infrastructure/persistence/sqlite/message-ledger.js'
+import type { MessageSender } from '../../../infrastructure/services/whatsapp/message-sender.js'
+import type { BotReply } from '../../dtos/bot-reply.js'
+import type { IConversationHandler } from '../../handlers/conversation/iconversation-handler.js'
+import type { IMessageCleanupService } from '../message-cleanup-service/imessage-cleanup-service.js'
 import { IMessageProcessor } from './imessage-processor.js'
-import type { BotReply } from '../dtos/bot-reply.js'
-import type { RegistrationCleanupService } from './registration-cleanup-service.js'
 
 class ProcessMessageService extends IMessageProcessor {
   private _processingQueue: Promise<void> = Promise.resolve()
@@ -19,11 +19,11 @@ class ProcessMessageService extends IMessageProcessor {
   constructor(
     private readonly _messageHistory: HistoryStore,
     private readonly _messageLedger: MessageLedger,
-    private readonly _conversation: IConversationHandler,
+    private readonly _conversationHandler: IConversationHandler,
     private readonly _replyPresenter: ReplyPresenter,
     private readonly _messageSender: MessageSender,
     private readonly _operationalLogger: OperationalLogger,
-    private readonly _registrationCleanup?: RegistrationCleanupService,
+    private readonly _messageCleanup?: IMessageCleanupService,
   ) {
     super()
   }
@@ -66,9 +66,9 @@ class ProcessMessageService extends IMessageProcessor {
 
   private prepareCleanup(id: string, reply: BotReply): void {
     try {
-      this._registrationCleanup?.prepare(id, reply)
+      this._messageCleanup?.prepare(id, reply)
     } catch {
-      this._operationalLogger.error('registration_cleanup_prepare_failed')
+      this._operationalLogger.error('message_cleanup_prepare_failed')
     }
   }
 
@@ -76,21 +76,17 @@ class ProcessMessageService extends IMessageProcessor {
     message: IncomingMessageDto,
     text: string,
   ): Promise<void> {
-    if (!this._registrationCleanup) {
+    if (!this._messageCleanup) {
       await this._messageSender.send(message.replyTo, text)
 
       return
     }
 
-    await this._messageSender.send(
-      message.replyTo,
-      text,
-      (key) => {
-        if (key.remoteJid === message.replyTo) {
-          this._registrationCleanup!.record(message.id, key)
-        }
+    await this._messageSender.send(message.replyTo, text, (key) => {
+      if (key.remoteJid === message.replyTo) {
+        this._messageCleanup!.record(message.id, key)
       }
-    )
+    })
 
     await this.cleanupDelivered(message.id)
   }
@@ -101,11 +97,11 @@ class ProcessMessageService extends IMessageProcessor {
     }
 
     try {
-      await this._registrationCleanup?.delivered(id, (key) =>
+      await this._messageCleanup?.delivered(id, (key) =>
         this._messageSender.delete!(key),
       )
     } catch {
-      this._operationalLogger.error('registration_cleanup_failed')
+      this._operationalLogger.error('message_cleanup_failed')
     }
   }
 
@@ -114,7 +110,7 @@ class ProcessMessageService extends IMessageProcessor {
       const reply =
         text.length > 8000
           ? notice('Mensagem muito longa. Envie até 8.000 caracteres.')
-          : await this._conversation.handle(text)
+          : await this._conversationHandler.handle(text)
 
       return reply
     } catch (error) {

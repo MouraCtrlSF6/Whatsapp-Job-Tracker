@@ -3,15 +3,41 @@ import { ToolName } from '../../../../src/application/enums/tool-name.js'
 import { ToolResultKind } from '../../../../src/application/enums/tool-result-kind.js'
 import { ReplyKind } from '../../../../src/application/enums/reply-kind.js'
 import { describe, expect, it, vi } from 'vitest'
-import type { Response } from 'openai/resources/responses/responses.js'
-import {
-  OpenAIAgent,
-  type ResponsesClient,
-} from '../../../../src/infrastructure/services/openai/openai-agent.js'
-import { TOOL_DEFINITIONS } from '../../../../src/infrastructure/services/openai/tool-definitions.js'
-import type { ToolExecutor } from '../../../../src/application/ports.js'
+import type {
+  Response,
+  ResponseCreateParamsNonStreaming,
+} from 'openai/resources/responses/responses.js'
+import { OpenAIAgent } from '../../../../src/infrastructure/services/openai/agents/conversation/conversation-agent.js'
+import { TOOL_DEFINITIONS } from '../../../../src/infrastructure/services/openai/agents/conversation/tools/tool-definitions.js'
+import type { IToolExecutor } from '../../../../src/infrastructure/services/openai/agents/conversation/tools/itool-executor.js'
 import { setup } from '../../../support/conversation-fixture.js'
-import { RegistrationAction } from '../../../../src/application/dtos/registration-metadata.js'
+import { MessageCleanupAction } from '../../../../src/application/enums/message-cleanup-action.js'
+
+interface ResponsesClient {
+  create(request: ResponseCreateParamsNonStreaming): Promise<Result>
+}
+
+const sdk = vi.hoisted(() => ({ create: vi.fn(), construct: vi.fn() }))
+
+vi.mock('openai', () => ({
+  default: class {
+    responses = { create: sdk.create }
+
+    constructor(options: unknown) {
+      sdk.construct(options)
+    }
+  },
+}))
+
+function createAgent(
+  client: ResponsesClient,
+  model: string,
+  toolExecutor: IToolExecutor,
+) {
+  sdk.create = vi.mocked(client.create)
+
+  return new OpenAIAgent('test-key', model, toolExecutor)
+}
 
 type Result = Pick<Response, 'output' | 'output_text' | 'status'>
 
@@ -38,40 +64,40 @@ const call = (name: string, args: string): Result => ({
 
 describe('adaptador OpenAI Responses API', () => {
   it('transporta a marca da ferramenta de cadastro sem propagá-la para consultas posteriores', async () => {
-    const { tools } = setup()
+    const { toolExecutor } = setup()
 
     const client: ResponsesClient = {
       create: vi
         .fn()
         .mockResolvedValueOnce(
-          call(ToolName.BeginRegistration, '{"newRegistration":false}'),
+          call(ToolName.BeginProposal, '{"newProposal":false}'),
         )
         .mockResolvedValueOnce(textResponse('Qual é a empresa?'))
         .mockResolvedValueOnce(textResponse('Consulta independente')),
     }
 
-    const agent = new OpenAIAgent(client, 'configured-model')
+    const agent = createAgent(client, 'configured-model', toolExecutor)
+
+    expect(sdk.construct).toHaveBeenLastCalledWith({
+      apiKey: 'test-key',
+      timeout: 45000,
+      maxRetries: 1,
+    })
 
     expect(
-      await agent.answer(
-        {
-          text: 'Cadastre esta vaga',
-          history: [],
-        },
-        tools,
-      ),
+      await agent.answer({
+        text: 'Cadastre esta vaga',
+        history: [],
+      }),
     ).toMatchObject({
-      registration: { action: RegistrationAction.Continue },
+      cleanup: { action: MessageCleanupAction.Continue },
     })
     expect(
-      await agent.answer(
-        {
-          text: 'Outra consulta',
-          history: [],
-        },
-        tools,
-      ),
-    ).not.toHaveProperty('registration')
+      await agent.answer({
+        text: 'Outra consulta',
+        history: [],
+      }),
+    ).not.toHaveProperty('cleanup')
   })
 
   const request = {
@@ -92,7 +118,7 @@ describe('adaptador OpenAI Responses API', () => {
         .mockResolvedValueOnce(textResponse('Nenhuma vaga encontrada.')),
     }
 
-    const tools: ToolExecutor = {
+    const toolExecutor: IToolExecutor = {
       execute: vi.fn(async () => ({
         kind: ToolResultKind.Data as const,
         value: {
@@ -103,7 +129,9 @@ describe('adaptador OpenAI Responses API', () => {
     }
 
     expect(
-      await new OpenAIAgent(client, 'configured-model').answer(request, tools),
+      await createAgent(client, 'configured-model', toolExecutor).answer(
+        request,
+      ),
     ).toEqual({
       kind: ReplyKind.Notice,
       text: 'Nenhuma vaga encontrada.',
@@ -137,7 +165,7 @@ describe('adaptador OpenAI Responses API', () => {
       'Nos argumentos das ferramentas, use sempre os valores originais',
     )
     expect(TOOL_DEFINITIONS.map((tool) => tool.name)).toEqual([
-      ToolName.BeginRegistration,
+      ToolName.BeginProposal,
       ToolName.QueryJobs,
       ToolName.ReadLink,
       ToolName.PrepareCreate,
@@ -150,7 +178,7 @@ describe('adaptador OpenAI Responses API', () => {
       create: vi.fn().mockResolvedValue(call(ToolName.PrepareCreate, '{}')),
     }
 
-    const tools: ToolExecutor = {
+    const toolExecutor: IToolExecutor = {
       execute: vi.fn(async () => ({
         kind: ToolResultKind.Reply as const,
         reply: {
@@ -161,7 +189,7 @@ describe('adaptador OpenAI Responses API', () => {
     }
 
     expect(
-      await new OpenAIAgent(client, 'model').answer(request, tools),
+      await createAgent(client, 'model', toolExecutor).answer(request),
     ).toMatchObject({ text: 'Confirme a proposta' })
     expect(client.create).toHaveBeenCalledTimes(1)
   })
@@ -174,20 +202,20 @@ describe('adaptador OpenAI Responses API', () => {
         .mockResolvedValueOnce(textResponse('Envie os campos faltantes.')),
     }
 
-    const tools: ToolExecutor = {
+    const toolExecutor: IToolExecutor = {
       execute: vi.fn(async () => ({
         kind: ToolResultKind.Data as const,
         value: {},
       })),
     }
 
-    await new OpenAIAgent(client, 'model').answer(request, tools)
-    expect(tools.execute).not.toHaveBeenCalled()
+    await createAgent(client, 'model', toolExecutor).answer(request)
+    expect(toolExecutor.execute).not.toHaveBeenCalled()
     vi.mocked(client.create)
       .mockReset()
       .mockResolvedValue(call(ToolName.QueryJobs, '{}'))
     await expect(
-      new OpenAIAgent(client, 'model').answer(request, tools),
+      createAgent(client, 'model', toolExecutor).answer(request),
     ).rejects.toThrow('limite')
     expect(client.create).toHaveBeenCalledTimes(6)
   })
@@ -197,20 +225,18 @@ describe('adaptador OpenAI Responses API', () => {
       create: vi.fn().mockResolvedValue(textResponse('')),
     }
 
-    const tools: ToolExecutor = { execute: vi.fn() }
+    const toolExecutor: IToolExecutor = { execute: vi.fn() }
 
-    const agent = new OpenAIAgent(client, 'model')
+    const agent = createAgent(client, 'model', toolExecutor)
 
-    await expect(agent.answer(request, tools)).rejects.toThrow('sem texto')
+    await expect(agent.answer(request)).rejects.toThrow('sem texto')
     vi.mocked(client.create).mockResolvedValue({
       ...textResponse('Parcial'),
       status: 'incomplete',
     })
-    await expect(agent.answer(request, tools)).rejects.toThrow(
-      'não foi concluída',
-    )
+    await expect(agent.answer(request)).rejects.toThrow('não foi concluída')
     vi.mocked(client.create).mockRejectedValue(new Error('Network failed'))
-    await expect(agent.answer(request, tools)).rejects.toThrow('Network failed')
+    await expect(agent.answer(request)).rejects.toThrow('Network failed')
   })
 
   it('usa um único escopo de ferramentas por mensagem em todas as rodadas', async () => {
@@ -221,14 +247,14 @@ describe('adaptador OpenAI Responses API', () => {
       })),
     }
 
-    const tools = {
+    const toolExecutor = {
       forMessage: vi.fn(() => scoped),
       execute: vi.fn(),
     }
 
     const client = { create: vi.fn<ResponsesClient['create']>() }
 
-    const agent = new OpenAIAgent(client, 'configured-model')
+    const agent = createAgent(client, 'configured-model', toolExecutor)
 
     for (let message = 0; message < 2; message++) {
       client.create
@@ -239,11 +265,11 @@ describe('adaptador OpenAI Responses API', () => {
           call(ToolName.ReadLink, '{"link":"https://example.org/42"}'),
         )
         .mockResolvedValueOnce(textResponse('Dados indisponíveis.'))
-      await agent.answer(request, tools)
+      await agent.answer(request)
     }
 
-    expect(tools.forMessage).toHaveBeenCalledTimes(2)
-    expect(tools.execute).not.toHaveBeenCalled()
+    expect(toolExecutor.forMessage).toHaveBeenCalledTimes(2)
+    expect(toolExecutor.execute).not.toHaveBeenCalled()
     expect(scoped.execute).toHaveBeenCalledTimes(4)
   })
 })

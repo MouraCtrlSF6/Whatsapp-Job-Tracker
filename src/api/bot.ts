@@ -1,10 +1,10 @@
 import { IReadJobsHandler } from '../application/handlers/read-jobs/iread-jobs-handler.js'
-import { IMessageProcessor } from '../application/services/imessage-processor.js'
+import { IMessageProcessor } from '../application/service/message-processor/imessage-processor.js'
+import { BusinessError } from '../domain/errors.js'
 import { IWhatsAppService } from '../infrastructure/services/whatsapp/iwhatsapp-service.js'
 import { loadConfiguration } from '../shared-kernel/config.js'
 import { acquireProcessLock } from '../shared-kernel/process-lock.js'
 import { DependencyInjection } from './configuration/dependency-injection.js'
-import { BusinessError } from '../domain/errors.js'
 
 class Bot {
   private _dependencyInjection?: DependencyInjection

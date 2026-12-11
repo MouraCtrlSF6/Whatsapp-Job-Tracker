@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { DispatchTools } from '../../src/application/dispatch-tools.js'
+import { ToolExecutor } from '../../src/infrastructure/services/openai/agents/conversation/tools/tool-executor.js'
 import { JobCommands } from '../../src/application/handlers/conversation/commands/job-commands.js'
 import { ConversationHandler } from '../../src/application/handlers/conversation/conversation-handler.js'
 import { notice } from '../../src/application/mappers/bot-reply-mapper.js'
@@ -13,11 +13,7 @@ function setup() {
 
   const time = new FakeTime()
 
-  const prepare = createProposalHandlers(
-    jobs,
-    state,
-    time
-  )
+  const prepare = createProposalHandlers(jobs, state, time)
 
   const links = {
     read: vi.fn(async () => ({
@@ -26,7 +22,7 @@ function setup() {
     })),
   }
 
-  const tools = new DispatchTools(
+  const toolExecutor = new ToolExecutor(
     prepare.prepareCreate,
     prepare.prepareEdit,
     jobs.queryHandlers.execute,
@@ -58,6 +54,7 @@ function setup() {
 
   const conversation = new ConversationHandler(
     new JobCommands(
+      jobs.queryHandlers.findByInternalId,
       jobs.queryHandlers.findByExternalId,
       jobs.queryHandlers.list,
       jobs.queryHandlers.count,
@@ -69,7 +66,6 @@ function setup() {
     prepare.dismiss,
     prepare.getPending,
     agent,
-    tools,
     state,
   )
 
@@ -78,7 +74,7 @@ function setup() {
     jobs,
     time,
     prepare,
-    tools,
+    toolExecutor,
     links,
     agent,
     confirm,

@@ -9,6 +9,7 @@ import { ListJobsHandler } from '../../src/application/handlers/list-jobs/list-j
 import { CountJobsHandler } from '../../src/application/handlers/count-jobs/count-jobs-handler.js'
 
 import { FindJobByExternalIdHandler } from '../../src/application/handlers/find-job-by-external-id/find-job-by-external-id-handler.js'
+import { FindJobByInternalIdHandler } from '../../src/application/handlers/find-job-by-internal-id-handler/find-job-by-internal-id-handler.js'
 
 import { FindJobByRefHandler } from '../../src/application/handlers/find-job-by-ref/find-job-by-ref-handler.js'
 
@@ -121,6 +122,7 @@ class MemoryJobs {
       execute: new QueryJobsHandler(read),
       list,
       count: new CountJobsHandler(list),
+      findByInternalId: new FindJobByInternalIdHandler(read),
       findByExternalId: new FindJobByExternalIdHandler(read),
       findByRef: new FindJobByRefHandler(read),
     }
@@ -200,7 +202,8 @@ class MemoryJobs {
 }
 
 class MemoryState
-implements IChangeProposalRepository, HistoryStore, MessageLedger {
+  implements IChangeProposalRepository, HistoryStore, MessageLedger
+{
   proposal?: ProposalSnapshot
 
   turns: TurnDto[] = []

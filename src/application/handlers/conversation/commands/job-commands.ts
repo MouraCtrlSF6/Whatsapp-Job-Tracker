@@ -2,6 +2,7 @@ import { BusinessError } from '../../../../domain/errors.js'
 import { ApplicationStatus } from '../../../../domain/job-applications/application-status.js'
 import type { BotReply } from '../../../dtos/bot-reply.js'
 import { TrackedJobRecordDto } from '../../../dtos/tracked-job-record-dto.js'
+import { MessageCleanupAction } from '../../../enums/message-cleanup-action.js'
 import { ReplyKind } from '../../../enums/reply-kind.js'
 import { notice } from '../../../mappers/bot-reply-mapper.js'
 import type { ICountJobsHandler } from '../../count-jobs/icount-jobs-handler.js'
@@ -47,13 +48,26 @@ class JobCommands implements IJobCommands {
   async setStatus(id: string, status: ApplicationStatus): Promise<BotReply> {
     const record = await this.getJobById(id)
 
-    return this._prepareEditProposalHandler.handle({
+    const reply = await this._prepareEditProposalHandler.handle({
       ref: record.ref,
       job: {
         ...record.job,
         status,
       },
     })
+
+    if (reply.kind !== ReplyKind.Proposal) {
+      return reply
+    }
+
+    return {
+      ...reply,
+      cleanup: {
+        action: MessageCleanupAction.Start,
+        proposalId: reply.proposal.id,
+        expiresAt: reply.proposal.expiresAt,
+      },
+    }
   }
 
   private async getJobById(id: string): Promise<TrackedJobRecordDto> {

@@ -16,7 +16,7 @@ import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 
 import type { IncomingMessageDto } from '../../../application/dtos/incoming-message-dto.js'
-import type { SentMessageKey } from '../../../application/dtos/registration-metadata.js'
+import type { SentMessageKey } from '../../../application/dtos/sent-message-key.js'
 
 import { IWhatsAppService } from './iwhatsapp-service.js'
 

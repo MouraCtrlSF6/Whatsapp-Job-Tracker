@@ -5,7 +5,7 @@ import * as processLock from '../../src/shared-kernel/process-lock.js'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { ProcessMessageService } from '../../src/application/services/process-message-service.js'
+import { ProcessMessageService } from '../../src/application/service/message-processor/process-message-service.js'
 
 import { DependencyInjection } from '../../src/api/configuration/dependency-injection.js'
 

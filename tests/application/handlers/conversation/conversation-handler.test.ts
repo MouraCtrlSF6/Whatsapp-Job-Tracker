@@ -4,8 +4,68 @@ import { ReplyKind } from '../../../../src/application/enums/reply-kind.js'
 import { TurnRole } from '../../../../src/application/enums/turn-role.js'
 import { ApplicationStatus } from '../../../../src/domain/job-applications/application-status.js'
 import { job, record } from '../../../support/fakes.js'
+import { MessageCleanupAction } from '../../../../src/application/enums/message-cleanup-action.js'
 
 describe('conversa e ferramentas', () => {
+  it('seleciona pelo ID interno quando não existe ID externo correspondente', async () => {
+    const { conversation, jobs, agent } = setup()
+
+    const current = {
+      ...record({ ...job, id: '' }),
+      applicationId: 'internal-id',
+    }
+
+    jobs.snapshot.records = [current]
+
+    expect(await conversation.handle('verificar internal-id')).toMatchObject({
+      kind: ReplyKind.Jobs,
+      jobs: [current],
+    })
+    expect(await conversation.handle('aplicar internal-id')).toMatchObject({
+      kind: ReplyKind.Proposal,
+      cleanup: { action: MessageCleanupAction.Start },
+    })
+    expect(agent.answer).not.toHaveBeenCalled()
+  })
+
+  it('prioriza o ID externo quando outro registro possui o mesmo ID interno', async () => {
+    const { conversation, jobs } = setup()
+
+    jobs.snapshot.records = [
+      record(job),
+      {
+        ...record({ ...job, id: 'other', company: 'Outra' }),
+        applicationId: job.id,
+      },
+    ]
+
+    expect(await conversation.handle(`verificar ${job.id}`)).toMatchObject({
+      jobs: [record(job)],
+    })
+  })
+
+  it('mantém vínculo de edição após código inválido e encerra após cancelamento', async () => {
+    const { conversation, jobs, prepare, resolve, state } = setup()
+
+    jobs.snapshot.records = [record(job)]
+    resolve.cancel.mockRestore()
+
+    await prepare.prepareEdit.handle({
+      ref: record(job).ref,
+      job: { ...job, title: 'Título editado' },
+    })
+
+    expect(await conversation.handle('confirmar errado')).toMatchObject({
+      cleanup: {
+        action: MessageCleanupAction.Continue,
+        proposalId: state.pending()!.id,
+      },
+    })
+    expect(await conversation.handle('cancelar')).toMatchObject({
+      cleanup: { action: MessageCleanupAction.End },
+    })
+  })
+
   it.each([
     ['contar', 46],
     ['  CONTAR   pEnDeNtE  ', 45],
@@ -37,12 +97,14 @@ describe('conversa e ferramentas', () => {
     },
   )
 
-  it('valida o status de contar e propaga falhas da planilha sem chamar o agente', async () => {
+  it('encaminha status inválido ao agente e propaga falhas da planilha', async () => {
     const { conversation, agent, jobs } = setup()
 
-    await expect(conversation.handle('contar inexistente')).rejects.toThrow(
-      'Status inválido',
-    )
+    expect(await conversation.handle('contar inexistente')).toMatchObject({
+      text: expect.stringContaining('Status inválido'),
+    })
+    expect(agent.answer).toHaveBeenCalledOnce()
+    agent.answer.mockClear()
     jobs.readFailure = true
     await expect(conversation.handle('contar')).rejects.toThrow('Offline')
     expect(agent.answer).not.toHaveBeenCalled()
@@ -95,10 +157,10 @@ describe('conversa e ferramentas', () => {
       jobs: [record(job)],
       single: true,
     })
-    await expect(conversation.handle('verificar 42')).rejects.toThrow(
-      'Nenhuma vaga',
-    )
-    expect(agent.answer).not.toHaveBeenCalled()
+    expect(await conversation.handle('verificar 42')).toMatchObject({
+      text: expect.stringContaining('Nenhuma vaga'),
+    })
+    expect(agent.answer).toHaveBeenCalledOnce()
   })
 
   it('lista todos os registros, inclusive além do limite do agente, e filtra status sem diferenciar caixa', async () => {
@@ -136,10 +198,12 @@ describe('conversa e ferramentas', () => {
     expect(await conversation.handle('listar aplicado')).toMatchObject({
       jobs: [],
     })
-    await expect(
-      conversation.handle('listar status inexistente'),
-    ).rejects.toThrow('Status inválido')
-    expect(agent.answer).not.toHaveBeenCalled()
+    expect(
+      await conversation.handle('listar status inexistente'),
+    ).toMatchObject({
+      text: expect.stringContaining('Status inválido'),
+    })
+    expect(agent.answer).toHaveBeenCalledOnce()
   })
 
   it.each([
@@ -172,16 +236,18 @@ describe('conversa e ferramentas', () => {
   )
 
   it.each(['verificar', 'aplicar', 'aprovar', 'rejeitar'])(
-    'rejeita ID ausente em %s sem agente',
+    'encaminha ID ausente em %s ao agente',
     async (command) => {
       const { conversation, agent } = setup()
 
-      await expect(conversation.handle(command)).rejects.toThrow('Informe o ID')
-      expect(agent.answer).not.toHaveBeenCalled()
+      expect(await conversation.handle(command)).toMatchObject({
+        text: expect.stringContaining('Informe o ID'),
+      })
+      expect(agent.answer).toHaveBeenCalledOnce()
     },
   )
 
-  it('recusa IDs ambíguos e falhas de leitura sem preparar mudanças nem delegar ao agente', async () => {
+  it('encaminha IDs ambíguos sem preparar mudanças e propaga falhas de leitura', async () => {
     const { conversation, jobs, state, agent } = setup()
 
     jobs.snapshot.records = [
@@ -191,9 +257,11 @@ describe('conversa e ferramentas', () => {
         company: 'Outra',
       }),
     ]
-    await expect(conversation.handle(`aplicar ${job.id}`)).rejects.toThrow(
-      'Mais de uma vaga',
-    )
+    expect(await conversation.handle(`aplicar ${job.id}`)).toMatchObject({
+      text: expect.stringContaining('Mais de uma vaga'),
+    })
+    expect(agent.answer).toHaveBeenCalledOnce()
+    agent.answer.mockClear()
     expect(state.pending()).toBeUndefined()
     jobs.readFailure = true
     await expect(conversation.handle('listar')).rejects.toThrow('Offline')
@@ -230,7 +298,6 @@ describe('conversa e ferramentas', () => {
           },
         ]),
       }),
-      expect.anything(),
     )
   })
 

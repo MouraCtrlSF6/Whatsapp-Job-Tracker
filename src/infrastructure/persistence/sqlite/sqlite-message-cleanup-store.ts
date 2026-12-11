@@ -2,13 +2,13 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
-  RegistrationStore,
-  type RegistrationFlow,
-  type RegistrationDelivery,
-} from '../../../application/contracts/registration-store.js'
-import type { SentMessageKey } from '../../../application/dtos/registration-metadata.js'
+  MessageCleanupStore,
+  type ProposalMessageFlow,
+  type MessageCleanupDelivery,
+} from '../../../application/service/message-cleanup-service/contracts/message-cleanup-store.js'
+import type { SentMessageKey } from '../../../application/dtos/sent-message-key.js'
 
-class SqliteRegistrationStore extends RegistrationStore {
+class SqliteMessageCleanupStore extends MessageCleanupStore {
   private readonly _database: DatabaseSync
 
   constructor(path: string) {
@@ -40,17 +40,17 @@ class SqliteRegistrationStore extends RegistrationStore {
     `)
   }
 
-  active(): RegistrationFlow | undefined {
+  active(): ProposalMessageFlow | undefined {
     const row = this._database
       .prepare(
         'SELECT id, proposal_id AS proposalId, expires_at AS expiresAt FROM registration_flows WHERE active = 1',
       )
-      .get() as unknown as RegistrationFlow | undefined
+      .get() as unknown as ProposalMessageFlow | undefined
 
     return row
   }
 
-  activate(flow: RegistrationFlow): void {
+  activate(flow: ProposalMessageFlow): void {
     this.transaction(() => {
       this.abandon()
       this._database
@@ -62,11 +62,7 @@ class SqliteRegistrationStore extends RegistrationStore {
           expires_at = excluded.expires_at, active = 1
       `,
         )
-        .run(
-          flow.id,
-          flow.proposalId ?? null,
-          flow.expiresAt
-        )
+        .run(flow.id, flow.proposalId ?? null, flow.expiresAt)
     })
   }
 
@@ -76,19 +72,15 @@ class SqliteRegistrationStore extends RegistrationStore {
     )
   }
 
-  prepareDelivery(id: string, delivery: RegistrationDelivery): void {
+  prepareDelivery(id: string, delivery: MessageCleanupDelivery): void {
     this._database
       .prepare(
         'INSERT OR IGNORE INTO registration_deliveries(id, flow_id, final) VALUES (?, ?, ?)',
       )
-      .run(
-        id,
-        delivery.flowId,
-        Number(delivery.final)
-      )
+      .run(id, delivery.flowId, Number(delivery.final))
   }
 
-  delivery(id: string): RegistrationDelivery | undefined {
+  delivery(id: string): MessageCleanupDelivery | undefined {
     const row = this._database
       .prepare(
         'SELECT flow_id AS flowId, final FROM registration_deliveries WHERE id = ?',
@@ -97,9 +89,9 @@ class SqliteRegistrationStore extends RegistrationStore {
 
     return row
       ? {
-        flowId: String(row.flowId),
-        final: !!row.final,
-      }
+          flowId: String(row.flowId),
+          final: !!row.final,
+        }
       : undefined
   }
 
@@ -183,4 +175,4 @@ class SqliteRegistrationStore extends RegistrationStore {
   }
 }
 
-export { SqliteRegistrationStore }
+export { SqliteMessageCleanupStore }

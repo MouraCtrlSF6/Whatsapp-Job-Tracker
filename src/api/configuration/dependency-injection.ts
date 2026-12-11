@@ -1,5 +1,7 @@
 import { TextPresenter } from '../../application/adapters/presentation/text-presenter.js'
-import { DispatchTools } from '../../application/dispatch-tools.js'
+import { ToolExecutor } from '../../infrastructure/services/openai/agents/conversation/tools/tool-executor.js'
+import type { IToolExecutor } from '../../infrastructure/services/openai/agents/conversation/tools/itool-executor.js'
+import type { IConversationAgent } from '../../infrastructure/services/openai/agents/conversation/iconversation-agent.js'
 import { CancelProposalHandler } from '../../application/handlers/cancel-proposal/cancel-proposal-handler.js'
 import { ICancelProposalHandler } from '../../application/handlers/cancel-proposal/icancel-proposal-handler.js'
 import { ConfirmProposalHandler } from '../../application/handlers/confirm-proposal/confirm-proposal-handler.js'
@@ -31,23 +33,19 @@ import { IReadJobsHandler } from '../../application/handlers/read-jobs/iread-job
 import { ReadJobsHandler } from '../../application/handlers/read-jobs/read-jobs-handler.js'
 import { IReconcileProposalHandler } from '../../application/handlers/reconcile-proposal/ireconcile-proposal-handler.js'
 import { ReconcileProposalHandler } from '../../application/handlers/reconcile-proposal/reconcile-proposal-handler.js'
-import { IMessageProcessor } from '../../application/services/imessage-processor.js'
-import { ProcessMessageService } from '../../application/services/process-message-service.js'
-import { RegistrationCleanupService } from '../../application/services/registration-cleanup-service.js'
-import { SqliteRegistrationStore } from '../../infrastructure/persistence/sqlite/sqlite-registration-store.js'
+import { IMessageProcessor } from '../../application/service/message-processor/imessage-processor.js'
+import { ProcessMessageService } from '../../application/service/message-processor/process-message-service.js'
+import { MessageCleanupService } from '../../application/service/message-cleanup-service/message-cleanup-service.js'
+import type { IMessageCleanupService } from '../../application/service/message-cleanup-service/imessage-cleanup-service.js'
+import { SqliteMessageCleanupStore } from '../../infrastructure/persistence/sqlite/sqlite-message-cleanup-store.js'
 import { SqliteState } from '../../infrastructure/persistence/sqlite/sqlite-state.js'
 import { SheetsJobApplicationRepository } from '../../infrastructure/repositories/sheets/sheets-job-application-repository.js'
 import { SqliteChangeProposalRepository } from '../../infrastructure/repositories/sqlite/sqlite-change-proposal-repository.js'
 import type { LinkReader } from '../../infrastructure/services/links/link-reader.js'
 import { LinksService } from '../../infrastructure/services/links/links-service.js'
 import { SafeLinkReader } from '../../infrastructure/services/links/safe-link-reader.js'
-import {
-  OpenAIAgent,
-  responsesClient,
-} from '../../infrastructure/services/openai/openai-agent.js'
-import {
-  WebSearchLinkReader,
-} from '../../infrastructure/services/openai/web-search-link-reader.js'
+import { OpenAIAgent } from '../../infrastructure/services/openai/agents/conversation/conversation-agent.js'
+import { WebSearchLinkReader } from '../../infrastructure/services/openai/web-search-link-reader.js'
 import { SpreadsheetsService } from '../../infrastructure/services/spreadsheets/spreadsheets-service.js'
 import { IWhatsAppService } from '../../infrastructure/services/whatsapp/iwhatsapp-service.js'
 import { WhatsAppService } from '../../infrastructure/services/whatsapp/whatsapp-service.js'
@@ -217,15 +215,15 @@ class DependencyInjection {
     })
   }
 
-  private registrationCleanup(): RegistrationCleanupService {
-    return this.shared(RegistrationCleanupService, () => {
-      const store = new SqliteRegistrationStore(
+  private messageCleanup(): IMessageCleanupService {
+    return this.shared(MessageCleanupService, () => {
+      const store = new SqliteMessageCleanupStore(
         this._configuration.databasePath,
       )
 
       this._disposers.push(() => store.close())
 
-      return new RegistrationCleanupService(
+      return new MessageCleanupService(
         store,
         this.clock(),
         this.aggregateIdGenerator(),
@@ -255,13 +253,14 @@ class DependencyInjection {
     )
   }
 
-  private conversationAgent(): OpenAIAgent {
+  private conversationAgent(): IConversationAgent {
     return this.shared(
       OpenAIAgent,
       () =>
         new OpenAIAgent(
-          responsesClient(this._configuration.apiKey),
+          this._configuration.apiKey,
           this._configuration.model,
+          this.toolExecutor(),
         ),
     )
   }
@@ -280,11 +279,11 @@ class DependencyInjection {
     )
   }
 
-  private toolExecutor(): DispatchTools {
+  private toolExecutor(): IToolExecutor {
     return this.shared(
-      DispatchTools,
+      ToolExecutor,
       () =>
-        new DispatchTools(
+        new ToolExecutor(
           this.getInstance(IPrepareCreateProposalHandler),
           this.getInstance(IPrepareEditProposalHandler),
           this.getInstance(IQueryJobsHandler),
@@ -313,7 +312,7 @@ class DependencyInjection {
       new TextPresenter(),
       this.getInstance(IWhatsAppService),
       new ConsoleLogger(),
-      this.registrationCleanup(),
+      this.messageCleanup(),
     )
   }
 
@@ -400,7 +399,6 @@ class DependencyInjection {
       this.getInstance(IDismissProposalHandler),
       this.getInstance(IGetPendingProposalHandler),
       this.conversationAgent(),
-      this.toolExecutor(),
       this.messageHistory(),
     )
   }

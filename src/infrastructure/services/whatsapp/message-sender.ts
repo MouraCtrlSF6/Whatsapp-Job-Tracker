@@ -1,4 +1,4 @@
-import type { SentMessageKey } from '../../../application/dtos/registration-metadata.js'
+import type { SentMessageKey } from '../../../application/dtos/sent-message-key.js'
 
 interface MessageSender {
   send(
