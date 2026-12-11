@@ -1,13 +1,16 @@
-import { ProposalState } from '../../../domain/change-proposals/proposal-values.js'
-import { ProposalKind } from '../../../domain/change-proposals/proposal-values.js'
-import { ReplyKind } from '../../enums/reply-kind.js'
-import { RegistrationAction } from '../../dtos/registration-metadata.js'
+import {
+  ProposalKind,
+  ProposalState,
+} from '../../../domain/change-proposals/proposal-values.js'
+import { BusinessError, InternalError } from '../../../domain/errors.js'
 import { ApplicationStatus } from '../../../domain/job-applications/application-status.js'
-import type { BotReply } from '../../dtos/bot-reply.js'
-import { ConversationCommand } from '../../enums/conversation-command.js'
-import { notice } from '../../mappers/bot-reply-mapper.js'
-import type { ConversationAgent } from '../../../infrastructure/services/openai/conversation-agent.js'
 import type { HistoryStore } from '../../../infrastructure/persistence/sqlite/history-store.js'
+import type { ConversationAgent } from '../../../infrastructure/services/openai/conversation-agent.js'
+import type { BotReply } from '../../dtos/bot-reply.js'
+import { RegistrationAction } from '../../dtos/registration-metadata.js'
+import { ConversationCommand } from '../../enums/conversation-command.js'
+import { ReplyKind } from '../../enums/reply-kind.js'
+import { notice } from '../../mappers/bot-reply-mapper.js'
 import type { ToolExecutor } from '../../ports.js'
 import type { ICancelProposalHandler } from '../cancel-proposal/icancel-proposal-handler.js'
 import type { IConfirmProposalHandler } from '../confirm-proposal/iconfirm-proposal-handler.js'
@@ -36,6 +39,22 @@ class ConversationHandler extends IConversationHandler {
   }
 
   async handle(text: string): Promise<BotReply> {
+    try {
+      return this.runInstructionsInternally(text)
+    } catch (error) {
+      if (error instanceof InternalError) {
+        return this.askAgent(text)
+      }
+
+      if (error instanceof BusinessError) {
+        return this.fallbackInstructionsToAgent(error, text)
+      }
+
+      throw error
+    }
+  }
+
+  private runInstructionsInternally(text: string): Promise<BotReply> {
     const [command = '', ...commandArguments] = text.trim().split(/\s+/)
 
     const argument = commandArguments.join(' ').trim()
@@ -50,15 +69,31 @@ class ConversationHandler extends IConversationHandler {
       ? handlers[commandName]
       : undefined
 
-    if (handler) {
-      return this.commandReply(
-        commandName,
-        handler,
-        argument
+    if (!handler) {
+      throw new InternalError(
+        'Nenhum handler definido para a instrução fornecida.',
       )
     }
 
-    return this.askAgent(text)
+    return this.commandReply(commandName, handler, argument)
+  }
+
+  private fallbackInstructionsToAgent(
+    error: BusinessError,
+    text: string,
+  ): Promise<BotReply> {
+    const replyHeader = `${error.message}\n_Comando encaminhado ao agente:_\n`
+
+    return this.askAgent(text).then((agentReply) => {
+      if (agentReply.kind !== ReplyKind.Notice) {
+        return agentReply
+      }
+
+      return {
+        ...agentReply,
+        text: replyHeader + agentReply.text,
+      }
+    })
   }
 
   private async commandReply(

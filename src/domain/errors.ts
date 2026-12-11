@@ -8,4 +8,14 @@ class BusinessError extends Error {
   }
 }
 
-export { BusinessError }
+class InternalError extends Error {
+  constructor(
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message)
+    this.name = 'InternalError'
+  }
+}
+
+export { BusinessError, InternalError }
