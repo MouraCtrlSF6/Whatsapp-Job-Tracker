@@ -18,7 +18,7 @@ Consultas e mudanças de status também possuem comandos diretos. O modelo pode 
 | Google Sheets API                 | Candidaturas completas                                  |
 | SQLite nativo                     | Propostas, histórico, deduplicação e diário de migração |
 | Cheerio, ipaddr.js, Zod e dotenv  | HTML, proteções de rede e configuração                  |
-| Vitest, ESLint e Prettier         | Testes e verificações de código                         |
+| Vitest e Prettier         | Testes e verificações de código                         |
 
 `src/domain/` contém agregados e regras; `src/application/`, handlers, DTOs e apresentação; `src/infrastructure/`, integrações e persistência. A entrada em `src/api/main.ts` inicia a classe `Bot`, em `src/api/bot.ts`, responsável pelo ciclo de vida; `src/api/configuration/dependency-injection.ts` monta as instâncias por factories privadas e contratos abstratos. Contratos técnicos compartilhados ficam em `src/shared-kernel/contracts/`; configuração, implementações técnicas e comandos auxiliares permanecem nos demais arquivos de `src/shared-kernel/`. A aplicação importa somente os contratos desse agrupamento. Testes ficam em `tests/` e ferramentas em `tooling/`. Veja [AGENTS.md](AGENTS.md) para contribuir.
 
@@ -182,14 +182,14 @@ A busca recebe a URL sem histórico e exige fonte correspondente ao link origina
 
 ## ⌨️ Desenvolvimento e validações
 
-| Comando                                   | Finalidade                                             |
-| ----------------------------------------- | ------------------------------------------------------ |
-| `npm ci` / `npm run dev`                  | Instalar dependências / desenvolver com reinício       |
-| `npm run build` / `npm start`             | Compilar em `dist/` / executar compilado               |
-| `npm run typecheck` / `npm run lint`      | Verificar tipos / lint                                 |
-| `npm run format` / `npm run format:check` | Aplicar / verificar Prettier e regras locais do ESLint |
-| `npm test` / `npm run test:watch`         | Testar com Vitest / observar alterações                |
-| `npm run check`                           | Tipos, lint, formatação, testes e build                |
+| Comando                                   | Finalidade                                       |
+| ----------------------------------------- | ------------------------------------------------ |
+| `npm ci` / `npm run dev`                  | Instalar dependências / desenvolver com reinício |
+| `npm run build` / `npm start`             | Compilar em `dist/` / executar compilado         |
+| `npm run typecheck`                       | Verificar tipos                                  |
+| `npm run format` / `npm run format:check` | Aplicar / verificar Prettier                     |
+| `npm test` / `npm run test:watch`         | Testar com Vitest / observar alterações          |
+| `npm run check`                           | Tipos, formatação, testes e build                |
 
 Os testes usam portas em memória, SQLite temporário e APIs simuladas. Cobrem regras, autorização, confirmação, expiração, deduplicação, falhas externas, reconciliação e arquitetura. Não há limiar de cobertura nem acesso a planilhas ou mensagens reais nos testes.
 
