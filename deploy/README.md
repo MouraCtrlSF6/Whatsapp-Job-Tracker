@@ -1,146 +1,132 @@
-# Tracker em Docker, ECR e Lightsail
+# Tracker: Docker, Git SSH, ECR e Lightsail
 
-## Ambiente
+## Imagem e aplicação
 
-| Item                | Valor                                                        |
-| ------------------- | ------------------------------------------------------------ |
-| Conta / organização | `987653905830` / `o-bvw7dqdead`                              |
-| VPS / zona          | `Bots` / `sa-east-1a`                                        |
-| Registro privado    | `987653905830.dkr.ecr.sa-east-1.amazonaws.com/tracker-bot`   |
-| Plano               | `micro_3_1`: US$ 7/mês, 1 GB RAM, 40 GB SSD, 1 TB de tráfego |
-| Entrada             | `node dist/api/main.js`                                      |
-| Execução            | Docker Compose: projeto `tracker`, serviço `tracker`         |
+A imagem contém Node.js 22.23.5, Git 2.40.0, OpenSSL CLI 1.1.1t, cliente SSH e os scripts de inicialização. As ferramentas Git/OpenSSL são compiladas de arquivos oficiais com SHA-256 fixado. O OpenSSL CLI permanece separado das bibliotecas do sistema e do Node. A conta `node` usa `1000:1000`; a conta `tracker` usa `999:988`, compatível com a VPS registrada. A entrada de usuário é necessária ao cliente SSH. Outro UID/GID de serviço exige construir a imagem com os argumentos `TRACKER_UID` e `TRACKER_GID` correspondentes.
 
-A publicação inicial de 01/12/2026 usa `release-20261201T190749Z`, digest `sha256:d876fd67401c630507721e7361cef97dd44142726ca74b6634c259d3d58152ce`. Em 04/12/2026, a VPS `tracker-bot` foi substituída por `Bots`, preservando a imagem, a configuração, o SQLite e a sessão WhatsApp. O IP automático observado é `54.207.64.112`; confira o endereço no [console Lightsail](https://lightsail.aws.amazon.com/ls/webapp/sa-east-1/instances/Bots/connect), pois pode mudar depois de parar/iniciar a VPS. Preços excluem impostos, excedentes, ECR e OpenAI.
+As fontes, dependências e compilados do Tracker são obtidos na primeira preparação de `git@github.com:MouraCtrlSF6/Whatsapp-Job-Tracker.git`, branch `master`. O runtime confere `.node-version`, executa `npm ci --include=dev`, build e prune de desenvolvimento, e registra o commit em `/app/current/.tracker-revision`. Reiniciar ou recriar o container reutiliza essa preparação, sem Git ou npm.
 
-A substituição utilizou o snapshot consistente `bots-cutover-20261204`, criado após encerrar o Tracker e desabilitar o Docker na origem. A integridade e o hash do SQLite foram conferidos antes da ativação na nova VPS. A conexão WhatsApp foi validada antes de remover a original. O snapshot fornecido pelo operador, `bots-1796414905`, também foi preservado. Snapshots retidos continuam sujeitos à cobrança de armazenamento.
+O digest ECR identifica as ferramentas; o commit registrado identifica a aplicação. Alterações locais ainda não enviadas à `master` não são baixadas pelo container. Publicar a imagem não publica o código no Git.
 
-## Descrição sequencial da implantação
+## Sequência da implantação
 
-Última atualização: em 05/12/2026, a revisão `d2de236252a0633174c6dc870bd7862afe743eac` foi publicada como `release-20261205-d2de236252a0`, digest `sha256:c643e18b001248d320b3174412cc43c7eb63ba475d9ace84229c9300a506339b`, e ativada em `Bots`. Passaram tipos, lint, build, 312 testes e a verificação isolada do container; `format:check` encontrou 176 arquivos fora do padrão. O SQLite foi validado e os dados, a sessão e a configuração foram preservados em `/var/backups/tracker/release-20261205-d2de236`. Os logs confirmaram inicialização e conexão WhatsApp, sem reinícios inesperados. O container `jornal-de-vagas` foi preservado. Comandos reais pelo WhatsApp não foram enviados como validação.
+1. A imagem é construída e validada no Docker local. A suíte usa repositório e dados fictícios, sem rede. A preparação SSH real é verificada separadamente, sem iniciar o bot.
+2. Após aprovação, a imagem local validada é publicada no ECR por tag imutável. O digest é registrado.
+3. Após outra aprovação, o administrador instala o Compose e os scripts na VPS e disponibiliza a chave SSH e um `known_hosts` previamente validado.
+4. O bot é parado e os dados e a configuração recebem backup protegido. A imagem é baixada pelo digest usando token ECR temporário.
+5. O código é preparado com `prepare`, mantendo o bot parado. O serviço é iniciado somente após essa preparação terminar com sucesso.
+6. Os logs, a conexão WhatsApp, o commit e o estado do container são conferidos. A exceção SSH temporária é removida, preservando `lightsail-connect`.
 
-1. O projeto passa por tipos, lint, testes e build. O Dockerfile constrói para Linux/amd64, compila o TypeScript e mantém somente Node.js e dependências de produção na imagem final. A versão é conferida contra `.node-version`. O contexto de build usa uma lista de inclusão que exclui segredos e dados locais.
-2. A imagem é validada sem rede, sem root e com dados temporários. São exercitados SQLite persistente, execução exclusiva, encerramento por sinal e recuperação após queda.
-3. O computador assume `TrackerEcrPublish`, autentica o cliente do registro e publica uma tag imutável. O digest retornado pelo ECR identifica a imagem aprovada. O token de publicação é descartado depois da operação.
-4. A VPS recebe Docker Engine e Compose pelo repositório oficial do Docker. O daemon é habilitado no boot; o serviço nativo `tracker.service` permanece parado e desabilitado.
-5. O bot local é desligado. Uma trava impede seu início enquanto a ferramenta de preparação valida o SQLite e cria um backup consistente, preservando também o diário de migração. Configuração, credencial Google e sessão WhatsApp são copiadas separadamente. O deploy não executa migrações de formato nem grava no Sheets.
-6. O Compose, os dados e as credenciais são instalados nos diretórios persistentes com acesso restrito. Uma cópia protegida do estado inicial é preservada antes da ativação.
-7. O computador assume `TrackerEcrPull` e envia somente um token temporário por SSH. A VPS baixa a imagem pelo digest, descarta o token e inicia uma única cópia pelo Compose.
-8. A leitura do Sheets, a conexão WhatsApp e a recuperação após reinício são verificadas. O operador valida comandos de leitura. O SSH temporário é removido; o firewall final permite somente `lightsail-connect`.
+Conta: `987653905830`; VPS `Bots`, zona `sa-east-1a`; ECR `987653905830.dkr.ecr.sa-east-1.amazonaws.com/tracker-bot`. Em 11/12/2026 foi implantada a imagem `release-tools-20261211T184116Z-bb997009da2d-dirty`, digest `sha256:049d73c2c8f1377db31f11419799355e901d71727e0ee8b57ab5846906fef4eb`, com o código da `master` no commit `44c3fde52388bdb239ff9d6ffaf584a6fbeff135`. Foram confirmados inicialização, conexão WhatsApp e zero reinícios após a troca. Os hashes do ambiente e da credencial Google foram preservados. O backup anterior à troca está em `/var/backups/tracker/tools-20261211T184116Z`, com dados, configuração, Compose e atualizador antigos, restrito a root. A imagem anterior era `sha256:c643e18b001248d320b3174412cc43c7eb63ba475d9ace84229c9300a506339b`.
 
-O Docker Desktop estava bloqueado por virtualização/WSL2 no deploy inicial. A imagem foi construída no Docker Engine da VPS, exportada e publicada pelo computador com o `crane` oficial v0.22.1, validado por SHA-256. A credencial de publicação não foi enviada à VPS. O script de publicação também suporta esse caminho alternativo por `-ImageArchive`.
+## Persistência e configuração
 
-## Configuração e persistência
+| Host da VPS                                | Container / finalidade                                      |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| `/var/lib/tracker-runtime`                 | `/app`: releases, dependências, compilados e cache npm      |
+| `/var/lib/tracker`                         | `/var/lib/tracker`: SQLite, sessão WhatsApp e trava         |
+| `/etc/tracker/tracker.env`                 | Configuração carregada pelo Compose                         |
+| `/etc/tracker/google-service-account.json` | `/run/secrets/google-service-account.json`, somente leitura |
+| `/etc/tracker/git/tracker`                 | `/run/secrets/tracker-git-key`, somente leitura             |
+| `/etc/tracker/git/known_hosts`             | `/run/secrets/tracker-git-known-hosts`, somente leitura     |
+| `/etc/tracker/deploy.env`                  | Digest e UID/GID para o Compose                             |
 
-| Caminho na VPS                             | Uso                                               |
-| ------------------------------------------ | ------------------------------------------------- |
-| `/opt/tracker/compose.yaml`                | Serviço Docker, sem credenciais                   |
-| `/etc/tracker/deploy.env`                  | Digest e UID/GID de `tracker`                     |
-| `/etc/tracker/deploy.previous.env`         | Identificação da versão anterior                  |
-| `/etc/tracker/tracker.env`                 | Configuração do bot, carregada pelo Compose       |
-| `/etc/tracker/google-service-account.json` | Credencial montada somente para leitura           |
-| `/var/lib/tracker`                         | SQLite, sessão e locks persistentes               |
-| `/var/backups/tracker/initial-20261201`    | Backup protegido do estado inicial e configuração |
+O código usa um bind mount separado dos dados. Ambos sobrevivem à recriação do container. Os caminhos podem ser configurados com as variáveis de `deploy/compose.env.example`; esse exemplo não contém segredos. Na VPS, utilize `id -u tracker` e `id -g tracker`, não os IDs do computador local.
 
-O container usa o UID/GID de `tracker`. Os dados pertencem a esse usuário, com diretórios `0700` e arquivos `0600`. Credenciais pertencem a `root:tracker`, modo `0640`; metadados de implantação e backups ficam restritos ao administrador. A configuração atual usa a aba `Painel`, com oito colunas compatíveis com a candidatura completa versão 2.
+Com a chave e o `known_hosts` já transferidos por canal privado, o administrador prepara os caminhos:
 
-O Compose fixa os caminhos abaixo e preserva modelo, autorizados, modo WhatsApp, grupo, busca e `GOOGLE_APPLICATIONS_SHEET_NAME`:
-
-```dotenv
-DATABASE_PATH=/var/lib/tracker/bot.sqlite
-WHATSAPP_AUTH_DIR=/var/lib/tracker/whatsapp
-GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/google-service-account.json
+```sh
+sudo install -d -o tracker -g tracker -m 0700 /var/lib/tracker-runtime
+sudo install -d -o root -g tracker -m 0750 /etc/tracker/git
+sudo chown root:tracker /etc/tracker/git/tracker /etc/tracker/git/known_hosts
+sudo chmod 0640 /etc/tracker/git/tracker /etc/tracker/git/known_hosts
 ```
 
-O arquivo do bot é serializado para `env_file`, com escape da interpolação do Compose. Alterar suas variáveis exige recriar o container, sem reconstruir a imagem. Não mantenha `.env` dentro da imagem e não execute `docker compose config` sem `--quiet`: a saída completa pode revelar segredos.
+O usuário do serviço precisa ler esses arquivos. Na preparação, o runtime copia a chave para `/tmp` em memória e aplica `0600`; a cópia é removida ao terminar. A chave original não é modificada. A verificação SSH é estrita, usa apenas a identidade fornecida e não aceita hosts automaticamente. Nenhuma chave entra na imagem, no Git ou nos logs.
 
-O container usa `init`, root filesystem somente para leitura, capabilities removidas, `no-new-privileges`, reinício `unless-stopped`, prazo de 120 segundos para `SIGTERM` e rotação de três logs de 10 MiB. Não há portas publicadas ou socket Docker montado.
+O arquivo do bot continua externo, com escape da interpolação do Compose. SQLite, sessão e credencial Google mantêm seus caminhos anteriores. Use `docker compose config --quiet`; a configuração completa pode revelar segredos do bot.
 
-O entrypoint adquire um `flock` exclusivo em `/var/lib/tracker/container.lock` antes de remover somente o lock PID residual e iniciar o bot. O kernel libera a trava após queda. Todos os containers devem usar esse entrypoint. Processos nativos não participam da trava: mantenha o serviço antigo e o bot local desligados. Nunca remova o arquivo da trava externa.
+O Compose mantém usuário sem root, root filesystem somente leitura, capabilities removidas, `no-new-privileges`, `init`, reinício `unless-stopped`, encerramento de 120 segundos e logs limitados. Somente `/app`, os dados e o tmpfs `/tmp` recebem escritas. Não há portas publicadas nem socket Docker montado.
 
-## Publicação e autenticação ECR
+O entrypoint mantém `flock` exclusivo em `/var/lib/tracker/container.lock` durante preparação, atualização e execução. Uma segunda cópia retorna código 75. Processos nativos e o bot local devem estar desligados antes de transferir a mesma sessão ou operar o mesmo grupo. Não remova a trava externa.
 
-O repositório usa AES256 e tags imutáveis. `TrackerEcrPull` obtém token e baixa somente esse repositório. `TrackerEcrPublish` também publica, consulta e exclui imagens desse repositório. `ecr:GetAuthorizationToken` exige recurso `*`; as demais ações são restritas ao ARN do repositório.
-
-As funções confiam em `arn:aws:iam::987653905830:role/managed/AccountFullAccessRole`. Para uso recorrente, configure perfis locais sobre uma sessão administrativa temporária autenticada na conta Tracker:
-
-```ini
-[profile tracker-ecr-publish]
-role_arn = arn:aws:iam::987653905830:role/TrackerEcrPublish
-source_profile = tracker-admin
-region = sa-east-1
-
-[profile tracker-ecr-pull]
-role_arn = arn:aws:iam::987653905830:role/TrackerEcrPull
-source_profile = tracker-admin
-region = sa-east-1
-```
-
-Não use o perfil de outro projeto. Nenhuma access key AWS fica na VPS ou no bot. O token ECR vale até 12 horas e só é necessário para novos downloads; o container reinicia com a imagem já disponível localmente.
-
-No PowerShell, depois das verificações do projeto:
+## Validação local
 
 ```powershell
-./deploy/publish-image.ps1 -Profile tracker-ecr-publish
+npm run typecheck
+npm test
+npm run build
+docker build --platform linux/amd64 -t tracker-bot:deployment .
+$env:TRACKER_TEST_IMAGE = 'tracker-bot:deployment'
+node tooling/verify-container.mjs
+./tooling/fixtures/publish-check.ps1
 ```
 
-O script valida a conta, constrói para Linux/amd64 e publica `release-<UTC>`. Para uma imagem exportada por outro Docker Engine:
+O verificador funciona no Windows e no Linux com Docker disponível. Ele cria somente containers e volumes temporários com nomes próprios, removidos ao final. Verifica ferramentas e isolamento da imagem, preparação em Git local fictício, atualização segura, falhas, SQLite, exclusividade, SIGTERM, queda e recriação. O fluxo administrativo é exercitado com Docker e systemctl simulados dentro de outro container. Não conecta ao WhatsApp, OpenAI ou Sheets e não usa a chave real.
+
+Para preparação SSH real pelo Compose, copie `deploy/compose.env.example` para um arquivo ignorado em `secrets/` e ajuste os caminhos para diretórios novos de teste. Use UID/GID 1000, a imagem local e a chave `C:/Users/Lucas Moura/.ssh/tracker`, com o `known_hosts` local validado. Disponibilize um arquivo de ambiente vazio e uma credencial Google fictícia `{}`; use somente a ação `prepare`:
 
 ```powershell
-./deploy/publish-image.ps1 -Profile tracker-ecr-publish -ImageArchive ./secrets/tracker-image.tar -CranePath ./secrets/tracker-crane/crane.exe
+docker compose -p tracker-local --env-file secrets/compose-local.env config --quiet
+docker compose -p tracker-local --env-file secrets/compose-local.env run --rm --no-deps tracker prepare
 ```
 
-O diretório temporário de autenticação local é removido no encerramento. Consulte o digest no ECR antes de implantar; não use `latest`. Após validar a implantação, simule a limpeza:
+Não use `up` com essa configuração fictícia. A preparação instala dependências e precisa de espaço livre. Em 11/12/2026, a preparação em bind mount Windows inicialmente falhou com EIO quando o C: tinha cerca de 76 MiB livres. Após o espaço voltar a ficar disponível, a preparação do zero pelo Compose passou. O checkout SSH, a instalação e o build também passaram com a identidade de produção `999:988`, em volumes locais novos. O commit real da `master`, `44c3fde52388bdb239ff9d6ffaf584a6fbeff135`, passou em tipos, build e 312 testes dentro do container, sem rede. O checkout local passou em tipos, build e 332 testes. A formatação global apontou 155 arquivos fora do padrão, sem ocorrências entre os arquivos modificados nesta tarefa.
+
+## Publicar a imagem aprovada
+
+As funções existentes `TrackerEcrPublish` e `TrackerEcrPull` usam sessões temporárias na conta Tracker. A primeira publica no repositório; a segunda baixa dele. `ecr:GetAuthorizationToken` exige recurso `*`; as operações de imagem ficam restritas ao repositório. Não coloque access keys AWS na VPS.
+
+Após aprovação da publicação, use o perfil local correspondente e a imagem já validada:
 
 ```powershell
-./deploy/prune-images.ps1 -Profile tracker-ecr-publish -ActiveDigest sha256:DIGEST_ATIVO -PreviousDigest sha256:DIGEST_ANTERIOR
+./deploy/publish-image.ps1 -Profile tracker-ecr-publish -LocalImage tracker-bot:deployment
 ```
 
-Acrescente `-Execute` somente após revisar. A limpeza protege a imagem ativa, a anterior e outras três mais recentes. Na primeira implantação, omita a anterior. Uma política automática por contagem pode excluir a imagem ativa; por isso a retenção considera os digests implantados.
+`-LocalImage` publica a imagem existente, sem reconstruí-la. Sem essa opção o script constrói uma nova imagem, que deve passar novamente pela validação. As tags padrão são `release-tools-<UTC>-<revisão-das-ferramentas>`, com sufixo `dirty` quando houver alterações locais. O script retorna o digest confirmado no ECR e descarta a autenticação temporária.
 
-## Migração e ativação
+Uma imagem exportada por outro Engine pode ser publicada com `-ImageArchive` e `-CranePath`, em vez de `-LocalImage`. Nunca use `latest`. A limpeza existente por `prune-images.ps1` deve proteger os digests ativo e anterior; ela não gerencia os releases de código em `/app`.
 
-Após `npm run build`, com o bot local parado:
+## Atualizar a imagem na VPS
 
-```powershell
-node tooling/stage-runtime.mjs secrets/tracker-runtime-NOVA_DATA
-```
-
-A ferramenta exige um diretório novo dentro de `secrets/`, verifica integridade e propostas incompatíveis, usa o backup nativo do SQLite e copia sessão e configuração. Ela mantém o lock de origem até receber uma entrada no stdin ou sinal de encerramento. Preserve o backup e nunca transfira o `.lock` do host antigo. Não execute `migrate:aggregates` automaticamente no deploy.
-
-O administrador libera SSH temporariamente apenas para seu IP (`/32`) e obtém chave/certificado do Lightsail. Certificados temporários podem expirar durante uma implantação longa; renove-os sem criar outra VPS. Verifique a chave do host e não abra SSH para `0.0.0.0/0` ou `::/0`.
-
-Depois de instalar o Compose, as credenciais e os dados, disponibilize `update-container.sh` como `/usr/local/sbin/tracker-update-container`. O deploy recebe o token de leitura por stdin:
+Após aprovação da VPS, disponibilize `compose.yaml` em `/opt/tracker/compose.yaml`, `deploy/update-container.sh` como `/usr/local/sbin/tracker-update-container` e `deploy/update-code.sh` como `/usr/local/sbin/tracker-update-code`, scripts executáveis pertencentes a root. Preserve configuração e dados existentes, com backup e bot parado. O serviço nativo `tracker.service` permanece desabilitado.
 
 ```powershell
 aws ecr get-login-password --region sa-east-1 --profile tracker-ecr-pull |
-  ssh ubuntu@IP_DA_VPS 'sudo /usr/local/sbin/tracker-update-container 987653905830.dkr.ecr.sa-east-1.amazonaws.com/tracker-bot@sha256:DIGEST'
+  ssh ubuntu@IP_DA_VPS 'sudo /usr/local/sbin/tracker-update-container 987653905830.dkr.ecr.sa-east-1.amazonaws.com/tracker-bot@sha256:DIGEST_APROVADO'
 ```
 
-Acrescente os parâmetros de chave/certificado do seu acesso. O script recusa outro repositório, exige os dados e o serviço nativo inativo, baixa a imagem, apaga o token temporário em `/run`, valida o Compose e preserva metadados anteriores antes de recriar o container. Confira o resultado antes de repetir uma operação que falhou.
+Acrescente os parâmetros privados de SSH. O script administrativo utiliza os caminhos padrão da VPS: valida repositório e digest, exige os arquivos persistentes e SSH, prepara o diretório do código, baixa a imagem e descarta o token. Em seguida para o serviço Compose, executa `prepare` sem iniciar a aplicação, salva os metadados e inicia o container. A imagem nova reutiliza o código já preparado; atualizar a imagem não busca automaticamente a `master`.
 
-## Validação e recuperação
+Se a preparação falhar, o bot fica parado e os metadados ativos anteriores são mantidos. Inspecione a causa antes de repetir. A primeira adoção desse fluxo cria `/app/current`; imagens antigas com código embutido continuam identificadas pelos metadados anteriores.
+
+## Atualizar somente o código
+
+Registre o alvo atual para eventual recuperação:
 
 ```sh
-sudo docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml config --quiet
-sudo docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml ps
-sudo docker inspect tracker-tracker-1 --format '{{.State.Status}} {{.RestartCount}}'
-sudo docker stats --no-stream tracker-tracker-1
+sudo readlink /var/lib/tracker-runtime/current
 ```
 
-Logs podem conter QR codes; consulte-os somente em terminal privado. O operador testa `help`, `contar` e uma consulta de leitura ao agente; em grupos, utiliza `!tracker`. Não use comandos de gravação na validação.
+Pare o bot, prepare a nova `master` e reinicie somente se a atualização passar:
 
-`tooling/verify-container.mjs`, executado com `sudo node` no host Linux, valida a imagem com rede desativada e SQLite temporário. `TRACKER_TEST_IMAGE` permite escolher outra imagem. No deploy inicial passaram tipos, lint, build, 293 testes Vitest e os testes isolados do container. O `format:check` global já falhava antes da alteração por 198 arquivos fora do padrão; a implantação não reformata o repositório inteiro.
+```sh
+sudo /usr/local/sbin/tracker-update-code
+```
 
-Para parar, execute `sudo docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml stop`. Para rollback, pare a execução atual, confira `/etc/tracker/deploy.previous.env` e recrie o serviço com esse arquivo e `--pull never`. Se a imagem não estiver local, autentique e baixe-a antes. Preserve o SQLite e a sessão mais recentes: restaurar automaticamente um banco antigo pode perder a intenção de uma escrita já realizada no Sheets.
+`update` instala e compila em um diretório separado, registra o commit e troca o symlink `current` por rename atômico no mesmo armazenamento. A versão anterior é preservada. Repetir o mesmo commit cria uma preparação independente. Falhas de SSH, versão do Node, instalação ou build mantêm o código ativo anterior e não iniciam o bot. Não há migração de dados automática.
 
-Nunca execute cópias local e remota simultaneamente. Não use limpeza global do Docker ou exclusão de volumes como atualização. Preserve os dados e os backups antes de excluir a VPS. Atualizações do Node.js devem manter `.node-version` e o argumento de build sincronizados.
+## Conferência e recuperação
 
-Para testar localmente depois de operar na VPS, prefira um vínculo exclusivo:
-configure `WHATSAPP_AUTH_DIR=./data/whatsapp-local` no `.env` local e vincule pelo
-QR code. A sessão copiada anteriormente para a VPS pode estar desatualizada no
-computador: as chaves mudam durante o uso e parar o container não as sincroniza.
-Não reutilize essa cópia antiga nem sobrescreva a sessão atual sem backup. Se
-precisar transferir o mesmo vínculo, pare as duas instâncias e transfira o estado
-mais recente de forma consistente, incluindo SQLite e sessão WhatsApp. Mantenha
-somente uma instância atendendo o grupo durante o teste, mesmo com vínculos distintos.
+```sh
+sudo docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml ps
+sudo docker inspect tracker-tracker-1 --format '{{.State.Status}} {{.RestartCount}}'
+sudo cat /var/lib/tracker-runtime/current/.tracker-revision
+sudo docker logs --tail 100 tracker-tracker-1
+```
+
+Logs podem conter QR codes: consulte-os em terminal privado. Após uma implantação, confira inicialização e conexão WhatsApp; o operador pode testar comandos de leitura. Testes isolados não comprovam essa integração real.
+
+Para recuperar código, pare o bot, confira o release anterior anotado e substitua `current` por um symlink temporário seguido de `mv -Tf`, no mesmo diretório. Reinicie somente após conferir o alvo. Para recuperar a imagem, confira `/etc/tracker/deploy.previous.env` e use seu digest com o código compatível. Não restaure automaticamente SQLite ou sessão antigos: isso pode perder intenções de gravação e chaves recentes.
+
+Para transferência inicial de dados, `tooling/stage-runtime.mjs` continua exigindo bot local parado, pasta nova em `secrets/`, backup consistente e validação de compatibilidade. Preserve o diário SQLite e não execute `migrate:aggregates` no deploy. Nunca use limpeza global do Docker, exclusão de volumes ou remoção automática de releases como atualização.

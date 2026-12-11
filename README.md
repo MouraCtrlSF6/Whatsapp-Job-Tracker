@@ -204,4 +204,4 @@ Antes do uso definitivo, execute `npm run check` e valide numa cópia da planilh
 - Execute uma instância por banco/sessão. Pare com `Ctrl+C`; transfira dados somente com o processo desligado e mantenha armazenamento persistente.
 - Baileys é uma integração não oficial; atualizações exigem validar novamente a conexão.
 
-Para VPS, consulte o [guia de Docker, ECR e Lightsail](deploy/README.md). A imagem contém somente o runtime, as dependências de produção e os compilados; configuração, credenciais, SQLite e sessão WhatsApp permanecem fora dela. O Compose executa uma única cópia do bot, enquanto o serviço nativo fica desabilitado.
+Para VPS, consulte o [guia de Docker, ECR e Lightsail](deploy/README.md). A imagem contém as ferramentas e os scripts de inicialização. O código é baixado da `master` por SSH e preparado em armazenamento persistente na primeira execução; as atualizações seguintes são manuais. Configuração, chaves, SQLite e sessão WhatsApp permanecem externos à imagem. O digest identifica as ferramentas e o commit registrado identifica a aplicação. O Compose executa uma única cópia do bot, enquanto o serviço nativo fica desabilitado.
