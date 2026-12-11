@@ -1,5 +1,6 @@
 param(
   [Parameter(Mandatory = $true)][string]$Profile,
+  [string]$LocalImage,
   [string]$ImageArchive,
   [string]$CranePath = 'crane',
   [string]$Tag
@@ -12,10 +13,11 @@ $root = Split-Path $PSScriptRoot -Parent
 $nodeVersion = (Get-Content -Raw -LiteralPath (Join-Path $root '.node-version')).Trim()
 $revision = (git -C $root rev-parse --short=12 HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Could not identify the source revision.' }
+if ($LocalImage -and $ImageArchive) { throw 'Choose LocalImage or ImageArchive.' }
 if (-not $Tag) {
   $sourceDirty = @(git -C $root status --porcelain).Count -gt 0
   $dirtySuffix = if ($sourceDirty) { '-dirty' } else { '' }
-  $Tag = 'release-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ') + '-' + $revision + $dirtySuffix
+  $Tag = 'release-tools-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ') + '-' + $revision + $dirtySuffix
 }
 $previousDockerConfig = $env:DOCKER_CONFIG
 $temporaryRoot = [IO.Path]::GetTempPath()
@@ -40,15 +42,24 @@ try {
     & $CranePath push $ImageArchive "${repository}:$Tag"
     Assert-TrackerCommand
   } else {
-    docker build --platform linux/amd64 --build-arg "NODE_VERSION=$nodeVersion" --tag "${repository}:$Tag" $root
-    Assert-TrackerCommand
+    if ($LocalImage) {
+      docker image inspect $LocalImage --format '{{.Id}}'
+      Assert-TrackerCommand
+      docker tag $LocalImage "${repository}:$Tag"
+      Assert-TrackerCommand
+    } else {
+      docker build --platform linux/amd64 --build-arg "NODE_VERSION=$nodeVersion" --label "org.opencontainers.image.revision=$revision" --tag "${repository}:$Tag" $root
+      Assert-TrackerCommand
+    }
     aws ecr get-login-password --region sa-east-1 --profile $Profile | docker login --username AWS --password-stdin $registry
     Assert-TrackerCommand
     docker push "${repository}:$Tag"
     Assert-TrackerCommand
   }
 
-  Write-Output "Published ${repository}:$Tag. Record its ECR digest before deployment."
+  $digest = aws ecr describe-images --region sa-east-1 --profile $Profile --repository-name tracker-bot --image-ids "imageTag=$Tag" --query 'imageDetails[0].imageDigest' --output text
+  Assert-TrackerCommand
+  Write-Output "Published tools image ${repository}@$($digest.Trim()). The application commit is recorded separately by the runtime."
 } finally {
   $env:DOCKER_CONFIG = $previousDockerConfig
   $resolvedAuth = [IO.Path]::GetFullPath($authDirectory)
