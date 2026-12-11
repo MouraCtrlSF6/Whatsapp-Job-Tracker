@@ -14,6 +14,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m,mode=1777
     env_file:
       - ${TRACKER_ENV_FILE:-/etc/tracker/tracker.env}
     environment:
@@ -21,7 +23,14 @@ services:
       DATABASE_PATH: /var/lib/tracker/bot.sqlite
       WHATSAPP_AUTH_DIR: /var/lib/tracker/whatsapp
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google-service-account.json
+      TRACKER_GIT_REPOSITORY: ${TRACKER_GIT_REPOSITORY:-git@github.com:MouraCtrlSF6/Whatsapp-Job-Tracker.git}
+      TRACKER_GIT_REF: ${TRACKER_GIT_REF:-master}
     volumes:
+      - type: bind
+        source: ${TRACKER_APP_DIR:-/var/lib/tracker-runtime}
+        target: /app
+        bind:
+          create_host_path: false
       - type: bind
         source: ${TRACKER_DATA_DIR:-/var/lib/tracker}
         target: /var/lib/tracker
@@ -30,6 +39,18 @@ services:
       - type: bind
         source: ${TRACKER_GOOGLE_KEY_FILE:-/etc/tracker/google-service-account.json}
         target: /run/secrets/google-service-account.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${TRACKER_GIT_KEY_FILE:-/etc/tracker/git/tracker}
+        target: /run/secrets/tracker-git-key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${TRACKER_GIT_KNOWN_HOSTS_FILE:-/etc/tracker/git/known_hosts}
+        target: /run/secrets/tracker-git-known-hosts
         read_only: true
         bind:
           create_host_path: false
