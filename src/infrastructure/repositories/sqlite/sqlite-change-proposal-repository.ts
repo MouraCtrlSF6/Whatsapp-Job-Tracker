@@ -38,12 +38,6 @@ class SqliteChangeProposalRepository implements IChangeProposalRepository {
       return undefined
     }
 
-    if (row.version === 1) {
-      throw new BusinessError(
-        'Há uma proposta de versão anterior pendente. Resolva-a na versão anterior antes de migrar.',
-      )
-    }
-
     if (row.version !== 2) {
       throw new BusinessError('Versão de proposta persistida incompatível.')
     }
@@ -102,23 +96,6 @@ class SqliteChangeProposalRepository implements IChangeProposalRepository {
     )
 
     this.pending()
-
-    const legacy = this._database
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'settings'",
-      )
-      .get()
-
-    if (
-      legacy &&
-      this._database
-        .prepare("SELECT value FROM settings WHERE key = 'pending'")
-        .get()
-    ) {
-      throw new BusinessError(
-        'Há uma proposta antiga pendente. Resolva-a na versão anterior antes de migrar.',
-      )
-    }
   }
 
   private validateReplacement(proposal: ChangeProposal): void {
