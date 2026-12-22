@@ -11,7 +11,7 @@ Rastreador pessoal de candidaturas em Node.js e TypeScript. Organização atual:
 - `src/api/main.ts` e `src/api/configuration/`: inicialização e composição.
 - `tests/` e `tooling/`: testes e ferramentas de estilo.
 
-Preserve o núcleo sem SDKs, implementações técnicas ou I/O. Domínio e aplicação podem consumir os agrupamentos puros de `shared-kernel`. A aplicação também pode importar exclusivamente tipos dos contratos locais de integração, conforme as exceções explícitas nos testes de arquitetura. Injete colaboradores individualmente. Handlers estendem contratos abstratos baseados em `IHandler` e expõem apenas `handle`. Consulte as skills locais [project-architecture](.agents/skills/project-architecture/SKILL.md) e [project-code-style](.agents/skills/project-code-style/SKILL.md) antes de alterar essas convenções.
+Preserve o núcleo sem SDKs, implementações técnicas ou I/O. Domínio e aplicação podem consumir os agrupamentos puros de `shared-kernel`. A aplicação também pode importar exclusivamente tipos dos contratos locais de integração, conforme as exceções explícitas nos testes de arquitetura. Injete colaboradores individualmente. Handlers estendem contratos abstratos baseados em `IHandler` e expõem apenas `handle`. Consulte a skill local [code-style](.agents/skills/code-style/SKILL.md) antes de alterar essas convenções.
 
 ## Desenvolvimento e estilo
 

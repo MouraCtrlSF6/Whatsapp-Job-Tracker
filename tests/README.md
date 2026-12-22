@@ -1,9 +1,6 @@
 # Testes por camada
 
-A organização acompanha as responsabilidades atuais de `src/`. Os documentos
-[Evolução da arquitetura e convenções](../.agents/skills/project-architecture/references/evolucao-arquitetura-e-convencoes.md)
-e [Evolução dos serviços e do bot](../docs/evolucao-servicos-api-shared-kernel-e-bot.md)
-orientaram os cenários. Seus resultados históricos não substituem a execução atual.
+A organização acompanha as responsabilidades atuais de `src/`.
 
 ```text
 tests/

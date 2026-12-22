@@ -1,3 +1,0 @@
-interface:
-  display_name: "Arquitetura do projeto"
-  short_description: "Padrões locais de DDD, camadas e handlers"
