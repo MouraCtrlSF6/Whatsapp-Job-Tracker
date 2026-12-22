@@ -182,7 +182,7 @@ describe('adaptação dos cabeçalhos e valores', () => {
       )
       expect(service.tables.get('CandidaturasV2')).toEqual(rows)
       expect(service.update).not.toHaveBeenCalled()
-      expect(service.ensureSheet).not.toHaveBeenCalled()
+      expect(service.append).not.toHaveBeenCalled()
     },
   )
   it.each([

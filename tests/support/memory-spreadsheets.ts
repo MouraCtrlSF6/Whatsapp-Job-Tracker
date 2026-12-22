@@ -8,24 +8,6 @@ import type {
 class MemorySpreadsheets implements ISpreadsheetsService {
   readonly tables = new Map<string, string[][]>()
 
-  readonly ensureSheet = vi.fn(
-    async (title: string, headers: readonly string[]) => {
-      const rows = this.tables.get(title)
-
-      if (!rows?.length) {
-        this.tables.set(title, [[...headers]])
-
-        return
-      }
-
-      if (JSON.stringify(rows[0]) !== JSON.stringify(headers)) {
-        throw new Error('Cabeçalhos incompatíveis')
-      }
-    },
-  )
-
-  readonly titles = vi.fn(async () => [...this.tables.keys()])
-
   readonly read = vi.fn(
     async () =>
       new Spreadsheet({

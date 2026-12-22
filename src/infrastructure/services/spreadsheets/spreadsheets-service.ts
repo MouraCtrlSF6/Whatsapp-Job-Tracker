@@ -17,16 +17,8 @@ class SpreadsheetsService implements ISpreadsheetsService {
     this._client = new GoogleSheetsService(config.spreadsheetId)
   }
 
-  ensureSheet(title: string, headers: readonly string[]): Promise<void> {
-    return this._client.ensureSheet(title, headers)
-  }
-
   read(): Promise<Spreadsheet> {
     return this._client.read()
-  }
-
-  titles(): Promise<string[]> {
-    return this._client.titles()
   }
 
   values(range: string): Promise<unknown[][]> {

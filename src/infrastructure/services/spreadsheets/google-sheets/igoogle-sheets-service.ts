@@ -3,9 +3,7 @@ import type { Spreadsheet } from '../../../../domain/spreadsheets/spreadsheet.js
 import type { ICellUpdate, IColumnFormat } from '../ispreadsheets-service.js'
 
 interface IGoogleSheetsService {
-  ensureSheet(title: string, headers: readonly string[]): Promise<void>
   read(): Promise<Spreadsheet>
-  titles(): Promise<string[]>
   values(range: string): Promise<CellValue[][]>
   append(
     range: string,

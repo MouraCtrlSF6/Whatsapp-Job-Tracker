@@ -76,53 +76,6 @@ class GoogleSheetsService implements IGoogleSheetsService {
     )
   }
 
-  async titles(): Promise<string[]> {
-    return gridSheets(await this.metadata()).map((sheet) => sheet.title)
-  }
-
-  async ensureSheet(title: string, headers: readonly string[]): Promise<void> {
-    const titles = await this.titles()
-
-    if (!titles.includes(title)) {
-      await this._client.spreadsheets.batchUpdate(
-        {
-          spreadsheetId: this._spreadsheetId,
-          requestBody: { requests: [{ addSheet: { properties: { title } } }] },
-        },
-        WRITE_OPTIONS,
-      )
-    }
-
-    const rows = await this.values(quoteSheet(title))
-
-    if (rows.length === 0) {
-      await this.update([
-        {
-          range: `${quoteSheet(title)}!A1`,
-          values: [[...headers]],
-        },
-      ])
-
-      return
-    }
-
-    this.validateHeaders(rows[0]!, headers)
-  }
-
-  private validateHeaders(
-    row: readonly CellValue[],
-    headers: readonly string[],
-  ): void {
-    if (
-      row.length !== headers.length ||
-      !headers.every((header, index) => row[index] === header)
-    ) {
-      throw new Error(
-        'A aba de destino já existe com cabeçalhos incompatíveis.',
-      )
-    }
-  }
-
   async values(range: string): Promise<CellValue[][]> {
     const response = await this._client.spreadsheets.values.get(
       {
