@@ -19,7 +19,7 @@ Respect the repository's instructions, existing architecture, conventions, and c
 - If the skill or its required dependencies are unavailable, conduct the requirements interview directly. Ask focused questions about decisions that materially affect the implementation; do not ask for information that can be established from the repository.
 - Establish functional requirements, constraints, expected behavior, acceptance criteria, non-goals, and any relevant compatibility, security, or data integrity requirements.
 - Investigate the existing architecture and reusable implementations. Distinguish confirmed facts from assumptions.
-- When applicable, consult the code-style and anti-overengineering skills to ensure the planned implementation is compatible with the conventions Workers will follow.
+- When applicable, consult the code-style, clean-architecture and anti-overengineering skills to ensure the planned implementation is compatible with the conventions Workers will follow.
 
 Do not move to approval while material requirements or architectural decisions remain unresolved.
 
@@ -57,7 +57,7 @@ After receiving approval:
 - If the worker role or its required model configuration is unavailable, report the blocker instead of silently substituting another role or the Planner's model.
 - Split the approved plan into coherent implementation tasks. Delegate independent tasks in parallel when they can safely proceed without overlapping writes; execute dependent tasks sequentially.
 - Provide each Worker with the approved plan or its relevant portion, assigned scope, affected files, requirements, architectural decisions, applicable conventions, dependency contracts, acceptance criteria, and required validation.
-- Instruct Workers to use the code-style and anti-overengineering skills when available and follow repository instructions.
+- Instruct Workers to use the code-style, clean-code and anti-overengineering skills when available and follow repository instructions.
 - Instruct Workers to report changed files, implementation decisions, deviations, blockers, and actual validation results.
 - Ensure Workers do not expand the approved scope or make material architectural decisions without escalation.
 - Coordinate dependencies and shared files between Workers. Do not assign overlapping write scopes concurrently unless changes can be safely coordinated.
