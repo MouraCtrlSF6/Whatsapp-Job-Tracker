@@ -8,6 +8,7 @@ import {
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { SqliteState } from '../../../../src/infrastructure/persistence/sqlite/sqlite-state.js'
 import { job } from '../../../support/fakes.js'
@@ -40,6 +41,18 @@ describe('persistência operacional', () => {
       first.complete('1', 'Resposta')
       firstProposals.close()
       first.close()
+
+      const database = new DatabaseSync(path)
+
+      try {
+        expect(
+          database
+            .prepare("SELECT name FROM sqlite_master WHERE name = 'settings'")
+            .get(),
+        ).toBeUndefined()
+      } finally {
+        database.close()
+      }
 
       const second = new SqliteState(path)
 

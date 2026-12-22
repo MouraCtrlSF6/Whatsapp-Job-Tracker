@@ -92,7 +92,9 @@ describe('comparação literal padrão dos cabeçalhos', () => {
       ['id', 'status'],
       ['one', 'Pendente'],
     ])
-    await expect(table.read()).rejects.toThrow('Cabeçalhos')
+    await expect(table.read()).rejects.toThrow(
+      "Cabeçalhos inválidos na aba Lucas' vagas. Confira os nomes, a quantidade e a ordem das colunas.",
+    )
     expect(service.update).not.toHaveBeenCalled()
   })
 })

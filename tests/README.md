@@ -1,9 +1,6 @@
 # Testes por camada
 
-A organização acompanha as responsabilidades atuais de `src/`. Os documentos
-[Evolução da arquitetura e convenções](../.agents/skills/project-architecture/references/evolucao-arquitetura-e-convencoes.md)
-e [Evolução dos serviços e do bot](../docs/evolucao-servicos-api-shared-kernel-e-bot.md)
-orientaram os cenários. Seus resultados históricos não substituem a execução atual.
+A organização acompanha as responsabilidades atuais de `src/`.
 
 ```text
 tests/
@@ -23,7 +20,7 @@ tests/
   infrastructure/
     services/                  WhatsApp, OpenAI, links e planilhas
     repositories/              agregados em Sheets e SQLite
-    persistence/               histórico, ledger e migrações
+    persistence/               histórico, ledger e limpeza de mensagens
   shared-kernel/               configuração e lock
   architecture/                dependências e ciclos
   integration/                 colaboração entre camadas com serviços simulados
@@ -79,12 +76,11 @@ Não exigem credenciais reais e não enviam mensagens ou alteram planilhas reais
 | Infraestrutura | `OpenAIAgent`, `WebSearchLinkReader`                                                                                              | Limite de rodadas, argumentos, call_id, citações, orçamento, timeout e falhas sem vazamento                                         |
 | Infraestrutura | `WhatsAppService` e adaptadores                                                                                                   | Autorização, modos, LID, sessão, reconexão, grupos, ecos e fragmentação de respostas                                                |
 | Infraestrutura | `LinksService`, `SafeLinkReader` e auxiliares                                                                                     | SSRF, DNS, redirecionamentos, tamanho, HTML, cache e tentativas por mensagem                                                        |
-| Infraestrutura | `LegacyJobSheet`, `MigrateAggregates`, `SheetsMigrationDestination`, `SqliteMigrationJournal`                                     | Duas origens, órfãos, manifesto v2 anterior às escritas, simulação, retomada e destinos incompatíveis                               |
 
 Interfaces, contratos abstratos, enums e DTOs sem regras são verificados pela
 tipagem e pelos consumidores. Não há teste artificial para cada getter ou construtor
 que apenas transporta dados. A matriz descreve cenários, não uma afirmação de 100%
-de cobertura de linhas ou ramos. CLI de migração, sinais do sistema operacional e
+de cobertura de linhas ou ramos. Sinais do sistema operacional e
 conexões reais exigem os cenários adicionais do [mapa E2E](e2e/README.md).
 
 O teste de fluxo em `integration/` usa cliente OpenAI simulado e persistência em

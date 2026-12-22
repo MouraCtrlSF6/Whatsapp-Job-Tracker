@@ -18,9 +18,7 @@ interface ICellUpdate {
 }
 
 interface ISpreadsheetsService {
-  ensureSheet(title: string, headers: readonly string[]): Promise<void>
   read(): Promise<Spreadsheet>
-  titles(): Promise<string[]>
   values(range: string): Promise<unknown[][]>
   append(
     range: string,

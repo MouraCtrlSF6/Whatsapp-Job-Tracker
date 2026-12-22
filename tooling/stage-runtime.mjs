@@ -42,18 +42,12 @@ function assertCompatible(database) {
     throw new Error('SQLite integrity check failed.')
   }
 
-  const legacy = database
-    .prepare("SELECT 1 FROM settings WHERE key='pending'")
-    .get()
-
   const pending = database
     .prepare('SELECT version FROM change_proposals WHERE slot=1')
     .get()
 
-  if (legacy || (pending && pending.version !== 2)) {
-    throw new Error(
-      'Resolve incompatible proposals in their original version before deployment.',
-    )
+  if (pending && pending.version !== 2) {
+    throw new Error('Unsupported persisted proposal version.')
   }
 }
 
@@ -73,13 +67,9 @@ function writeEnvironment() {
     )
     .join('\n')
 
-  writeFileSync(
-    join(destination, 'tracker.env'),
-    serialized + '\n',
-    {
-      mode: 0o600,
-    }
-  )
+  writeFileSync(join(destination, 'tracker.env'), serialized + '\n', {
+    mode: 0o600,
+  })
 }
 
 try {
@@ -94,26 +84,14 @@ try {
 
   try {
     assertCompatible(database)
-    await backup(database, join(
-      destination,
-      'data',
-      'bot.sqlite'
-    ))
+    await backup(database, join(destination, 'data', 'bot.sqlite'))
   } finally {
     database.close()
   }
 
-  cpSync(
-    configuration.authDirectory,
-    join(
-      destination,
-      'data',
-      'whatsapp'
-    ),
-    {
-      recursive: true,
-    }
-  )
+  cpSync(configuration.authDirectory, join(destination, 'data', 'whatsapp'), {
+    recursive: true,
+  })
   cpSync(
     resolve(environment.GOOGLE_APPLICATION_CREDENTIALS),
     join(destination, 'google-service-account.json'),

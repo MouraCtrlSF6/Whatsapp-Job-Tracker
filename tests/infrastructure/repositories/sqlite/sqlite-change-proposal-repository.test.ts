@@ -72,40 +72,33 @@ describe('SqliteChangeProposalRepository', () => {
 })
 
 describe('compatibilidade dos payloads de propostas', () => {
-  it.each([
-    ProposalState.Prepared,
-    ProposalState.Applying,
-    ProposalState.Uncertain,
-  ])(
-    'bloqueia proposta versão 1 em %s sem reinterpretar ou apagar',
-    (state) => {
-      const directory = mkdtempSync(join(tmpdir(), 'proposal-v1-'))
+  it.each([1, 3])(
+    'rejeita proposta de versão %s e preserva o registro',
+    (version) => {
+      const directory = mkdtempSync(join(tmpdir(), 'proposal-version-'))
 
       const path = join(directory, 'state.sqlite')
 
       const database = new DatabaseSync(path)
 
-      const payload = JSON.stringify({
-        state,
-        changes: ['formato anterior preservado'],
-      })
+      const payload = 'payload of an unsupported version'
 
       try {
         database.exec(
           'CREATE TABLE change_proposals(slot INTEGER PRIMARY KEY, id TEXT, version INTEGER, payload TEXT)',
         )
         database
-          .prepare('INSERT INTO change_proposals VALUES (1, ?, 1, ?)')
-          .run('old', payload)
+          .prepare('INSERT INTO change_proposals VALUES (1, ?, ?, ?)')
+          .run('old', version, payload)
         expect(() => new SqliteChangeProposalRepository(path)).toThrow(
-          'versão anterior pendente',
+          'Versão de proposta persistida incompatível.',
         )
         expect(
           database
             .prepare('SELECT version, payload FROM change_proposals')
             .get(),
         ).toMatchObject({
-          version: 1,
+          version,
           payload,
         })
       } finally {
@@ -129,21 +122,39 @@ describe('compatibilidade dos payloads de propostas', () => {
     first.save(expected)
     first.close()
 
-    const second = new SqliteChangeProposalRepository(path)
-
     const database = new DatabaseSync(path)
 
     try {
-      expect(
-        database.prepare('SELECT version FROM change_proposals').get()?.version,
-      ).toBe(2)
-      expect(second.pending()?.snapshot).toEqual(expected.snapshot)
-      expect(second.pending()?.change.after.opportunity.externalId).toBe(
-        '00042',
-      )
+      database.exec(`
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT INTO settings VALUES ('pending', 'old proposal');
+        CREATE TABLE aggregate_migrations (scope TEXT PRIMARY KEY, version INTEGER NOT NULL, payload TEXT NOT NULL, completed INTEGER NOT NULL DEFAULT 0);
+        INSERT INTO aggregate_migrations VALUES ('test', 2, 'old journal', 1);
+      `)
+
+      const second = new SqliteChangeProposalRepository(path)
+
+      try {
+        expect(
+          database.prepare('SELECT version FROM change_proposals').get()
+            ?.version,
+        ).toBe(2)
+        expect(second.pending()?.snapshot).toEqual(expected.snapshot)
+        expect(second.pending()?.change.after.opportunity.externalId).toBe(
+          '00042',
+        )
+        expect(
+          database.prepare('SELECT value FROM settings').get()?.value,
+        ).toBe('old proposal')
+        expect(
+          database.prepare('SELECT payload FROM aggregate_migrations').get()
+            ?.payload,
+        ).toBe('old journal')
+      } finally {
+        second.close()
+      }
     } finally {
       database.close()
-      second.close()
       rmSync(directory, {
         recursive: true,
         force: true,

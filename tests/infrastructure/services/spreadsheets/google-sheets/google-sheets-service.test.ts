@@ -68,16 +68,6 @@ describe('contrato de gravação Google', () => {
     )
   })
 
-  it('não escreve em aba existente com cabeçalhos incompatíveis', async () => {
-    const service = new GoogleSheetsService('test-sheet', './key.json')
-
-    await expect(
-      service.ensureSheet("Lucas' vagas", ['OTHER']),
-    ).rejects.toThrow('incompatíveis')
-    expect(mocks.batchUpdate).not.toHaveBeenCalled()
-    expect(mocks.format).not.toHaveBeenCalled()
-  })
-
   it('não faz chamadas para atualização vazia', async () => {
     const service = new GoogleSheetsService('test-sheet', './key.json')
 

@@ -40,7 +40,7 @@ class SheetTable {
 
     if (!this._headers.every((header, index) => headers[index] === header)) {
       throw new BusinessError(
-        `Cabeçalhos inválidos na aba ${this._title}. Execute a migração antes de iniciar.`,
+        `Cabeçalhos inválidos na aba ${this._title}. Confira os nomes, a quantidade e a ordem das colunas.`,
       )
     }
 

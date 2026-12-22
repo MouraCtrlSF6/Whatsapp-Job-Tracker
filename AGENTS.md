@@ -6,12 +6,12 @@ Rastreador pessoal de candidaturas em Node.js e TypeScript. Organização atual:
 
 - `src/domain/`: agregados de candidaturas completas e propostas; factories, objetos de valor e contratos de repository.
 - `src/application/`: handlers, DTOs somente de leitura, mappers, enums, comandos e apresentação.
-- `src/infrastructure/`: serviços externos, repositories de Sheets/SQLite e migrações.
+- `src/infrastructure/`: serviços externos, repositories de Sheets/SQLite e persistência local.
 - `src/shared-kernel/contracts/`, `constants/` e `enums/`: contratos, constantes e enums compartilhados sem I/O; demais arquivos de `shared-kernel` mantêm configuração, implementações técnicas e comandos auxiliares.
 - `src/api/main.ts` e `src/api/configuration/`: inicialização e composição.
 - `tests/` e `tooling/`: testes e ferramentas de estilo.
 
-Preserve o núcleo sem SDKs, implementações técnicas ou I/O. Domínio e aplicação podem consumir os agrupamentos puros de `shared-kernel`. A aplicação também pode importar exclusivamente tipos dos contratos locais de integração, conforme as exceções explícitas nos testes de arquitetura. Injete colaboradores individualmente. Handlers estendem contratos abstratos baseados em `IHandler` e expõem apenas `handle`. Consulte as skills locais [project-architecture](.agents/skills/project-architecture/SKILL.md) e [project-code-style](.agents/skills/project-code-style/SKILL.md) antes de alterar essas convenções.
+Preserve o núcleo sem SDKs, implementações técnicas ou I/O. Domínio e aplicação podem consumir os agrupamentos puros de `shared-kernel`. A aplicação também pode importar exclusivamente tipos dos contratos locais de integração, conforme as exceções explícitas nos testes de arquitetura. Injete colaboradores individualmente. Handlers estendem contratos abstratos baseados em `IHandler` e expõem apenas `handle`. Consulte a skill local [code-style](.agents/skills/code-style/SKILL.md) antes de alterar essas convenções.
 
 ## Desenvolvimento e estilo
 
@@ -35,4 +35,4 @@ O histórico usa tipo, escopo opcional, Gitmoji e descrição, por exemplo `feat
 
 Não versione nem registre segredos, sessões ou mensagens. Preserve `.env.example`, `.gitignore`, autorização, códigos atuais e proteções SSRF. Modelos só consultam ou preparam propostas. Use Sheets `RAW`, IDs internos estáveis e atualização apenas das células alteradas.
 
-Persista a intenção antes de gravar; reconcilie resultados incertos sem repetição automática. O acompanhamento usa somente `JobApplication` com `Opportunity` imutável e `IJobApplicationRepository`; não recrie a raiz de oportunidades. Propostas usam `change` singular e payload SQLite versão 2. Migrações convertem as duas abas anteriores, preservam `APPLICATION_ID` e exigem bot parado, backup confirmado, simulação e execução explícita; preserve o diário SQLite. Múltiplos autorizados compartilham histórico e pendência. Não execute migrações reais como parte de uma refatoração.
+Persista a intenção antes de gravar; reconcilie resultados incertos sem repetição automática. O acompanhamento usa somente `JobApplication` com `Opportunity` imutável e `IJobApplicationRepository`; não recrie a raiz de oportunidades. A planilha usa uma aba de oito colunas e mantém `APPLICATION_ID` estável. Propostas usam `change` singular e payload SQLite versão 2. Múltiplos autorizados compartilham histórico e pendência. Não altere dados reais como parte de uma refatoração.

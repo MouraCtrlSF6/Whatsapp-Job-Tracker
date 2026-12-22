@@ -10,15 +10,15 @@ Consultas e mudanças de status também possuem comandos diretos. O modelo pode 
 
 ## 🧰 Tecnologias e organização
 
-| Tecnologia                        | Uso                                                     |
-| --------------------------------- | ------------------------------------------------------- |
-| Node.js >=22.16, TypeScript e tsx | Execução, tipos, build e desenvolvimento                |
-| Baileys                           | WhatsApp e vinculação por QR code                       |
-| OpenAI Responses API              | Conversa, ferramentas e busca web opcional              |
-| Google Sheets API                 | Candidaturas completas                                  |
-| SQLite nativo                     | Propostas, histórico, deduplicação e diário de migração |
-| Cheerio, ipaddr.js, Zod e dotenv  | HTML, proteções de rede e configuração                  |
-| Vitest e Prettier                 | Testes e verificações de código                         |
+| Tecnologia                        | Uso                                                       |
+| --------------------------------- | --------------------------------------------------------- |
+| Node.js >=22.16, TypeScript e tsx | Execução, tipos, build e desenvolvimento                  |
+| Baileys                           | WhatsApp e vinculação por QR code                         |
+| OpenAI Responses API              | Conversa, ferramentas e busca web opcional                |
+| Google Sheets API                 | Candidaturas completas                                    |
+| SQLite nativo                     | Propostas, histórico, deduplicação e limpeza de mensagens |
+| Cheerio, ipaddr.js, Zod e dotenv  | HTML, proteções de rede e configuração                    |
+| Vitest e Prettier                 | Testes e verificações de código                           |
 
 `src/domain/` contém agregados e regras; `src/application/`, handlers, DTOs e apresentação; `src/infrastructure/`, integrações e persistência. A entrada em `src/api/main.ts` inicia a classe `Bot`, em `src/api/bot.ts`, responsável pelo ciclo de vida; `src/api/configuration/dependency-injection.ts` monta as instâncias por factories privadas e contratos abstratos. Contratos técnicos compartilhados ficam em `src/shared-kernel/contracts/`; configuração, implementações técnicas e comandos auxiliares permanecem nos demais arquivos de `src/shared-kernel/`. A aplicação importa somente os contratos desse agrupamento. Testes ficam em `tests/` e ferramentas em `tooling/`. Veja [AGENTS.md](AGENTS.md) para contribuir.
 
@@ -58,7 +58,7 @@ Preencha o `.env` conforme [`.env.example`](.env.example):
 | `DATABASE_PATH`, `WHATSAPP_AUTH_DIR` | Padrões `./data/bot.sqlite` e `./data/whatsapp`                       |
 | `LINK_WEB_SEARCH_ENABLED`            | Busca paga alternativa; padrão `false`                                |
 
-### Preparar ou migrar as abas
+### Preparar a aba de candidaturas
 
 O acompanhamento usa uma única raiz `JobApplication`, contendo `Opportunity` como
 objeto de valor, e um repository. `ChangeProposal` permanece como agregado separado.
@@ -78,8 +78,7 @@ ID, ID EXTERNO, TÍTULO, REGIÃO, EMPRESA, CONSULTORIA, STATUS, LINK
 Nessa estrutura de oito colunas, `ID` é a identidade interna da candidatura;
 `ID EXTERNO` é o identificador publicado pela empresa. Os adaptadores reconhecem
 cabeçalhos com variações de capitalização, espaços nas extremidades e Unicode
-equivalente, sem renomear as colunas. O formato antigo de sete colunas não é
-reinterpretado automaticamente.
+equivalente, sem renomear as colunas.
 
 Regiões e status podem conter os emojis usados nas mensagens, como `⚽ Brasil`
 e `🚨 PENDENTE`; os valores simples continuam aceitos, assim como `Sim`/`SIM` e
@@ -87,42 +86,11 @@ e `🚨 PENDENTE`; os valores simples continuam aceitos, assim como `Sim`/`SIM` 
 O domínio mantém os valores canônicos. Novos registros e campos alterados usam
 emojis para região/status e caixa alta para status/consultoria. Células sem mudança
 de conteúdo preservam seu texto e sua formatação, mesmo com apresentação diferente.
-O destino da migração aceita essas representações sem reescrever cabeçalhos existentes;
-a criação explícita de uma aba continua usando os cabeçalhos em inglês.
 
 `APPLICATION_ID` é a identidade interna estável. `EXTERNAL_ID` é o identificador
-opcional publicado pela empresa e preserva zeros à esquerda. Instalações novas
-podem criar essa aba vazia com os cabeçalhos acima. O preflight não cria abas nem
-faz fallback para formatos anteriores.
-
-Para converter as duas abas da versão anterior (`Oportunidades` e `Candidaturas`),
-pare o bot, resolva propostas pendentes na versão anterior e faça backup das duas
-abas e do SQLite (incluindo seu diário). Configure o destino novo, diferente das
-origens, mantendo o mesmo banco. Primeiro simule:
-
-```powershell
-npm run migrate:aggregates -- --source-opportunities Oportunidades --source-applications Candidaturas
-```
-
-Após conferir a simulação e o backup, execute explicitamente:
-
-```powershell
-npm run migrate:aggregates -- --source-opportunities Oportunidades --source-applications Candidaturas --execute --backup-confirmed
-```
-
-`--backup-confirmed` é a declaração do operador de que o backup foi realizado;
-o comando não cria esse backup. O lock exige bot parado. A conversão preserva cada
-`APPLICATION_ID`, registra o antigo `OPPORTUNITY_ID` apenas no manifesto versão 2
-e persiste o plano antes da criação da aba ou da primeira escrita.
-
-Uma retomada usa os mesmos argumentos e banco, reconhece registros já verificados
-e bloqueia origem alterada, destinos incompatíveis, órfãos, duplicidade ou migração
-versão 1 incompleta relacionada às origens. As abas antigas permanecem intactas.
-O formato anterior de sete colunas não é aceito por esse comando. Não há conversão
-automática de propostas versão 1 nem sincronização entre abas.
-
-Somente após a conversão verificada, inicie esta versão apontando para o destino
-novo. Veja [os contratos e limites da unificação](docs/unificacao-acompanhamento.md).
+opcional publicado pela empresa e preserva zeros à esquerda. Para uma instalação
+nova, crie manualmente a aba com os cabeçalhos acima. Ao iniciar, o bot valida a aba
+configurada e exige um `APPLICATION_ID` único por candidatura existente.
 
 Regiões: `Brasil`, `América do Norte`, `EMEA`. Consultoria: `Sim` ou `Não`. Status: `Não se aplica`, `Pendente`, `Aplicado`, `Negativa`, `Positiva`. O cadastro exige título, região, empresa, consultoria e link; status inicial é `Pendente`.
 

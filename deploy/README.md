@@ -129,4 +129,4 @@ Logs podem conter QR codes: consulte-os em terminal privado. Após uma implanta�
 
 Para recuperar código, pare o bot, confira o release anterior anotado e substitua `current` por um symlink temporário seguido de `mv -Tf`, no mesmo diretório. Reinicie somente após conferir o alvo. Para recuperar a imagem, confira `/etc/tracker/deploy.previous.env` e use seu digest com o código compatível. Não restaure automaticamente SQLite ou sessão antigos: isso pode perder intenções de gravação e chaves recentes.
 
-Para transferência inicial de dados, `tooling/stage-runtime.mjs` continua exigindo bot local parado, pasta nova em `secrets/`, backup consistente e validação de compatibilidade. Preserve o diário SQLite e não execute `migrate:aggregates` no deploy. Nunca use limpeza global do Docker, exclusão de volumes ou remoção automática de releases como atualização.
+Para transferência inicial de dados, `tooling/stage-runtime.mjs` exige bot local parado, pasta nova em `secrets/`, backup consistente e validação de compatibilidade. Nunca use limpeza global do Docker, exclusão de volumes ou remoção automática de releases como atualização.

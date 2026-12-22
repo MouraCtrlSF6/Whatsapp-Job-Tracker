@@ -1,4 +1,3 @@
-import { BusinessError } from '../../src/domain/errors.js'
 import { Bot } from '../../src/api/bot.js'
 import * as configuration from '../../src/shared-kernel/config.js'
 import * as processLock from '../../src/shared-kernel/process-lock.js'
@@ -16,6 +15,10 @@ import { SqliteState } from '../../src/infrastructure/persistence/sqlite/sqlite-
 import { SqliteChangeProposalRepository } from '../../src/infrastructure/repositories/sqlite/sqlite-change-proposal-repository.js'
 
 import { readConfig } from '../../src/shared-kernel/config.js'
+import {
+  APPLICATION_HEADERS,
+  LOCALIZED_APPLICATION_HEADERS,
+} from '../../src/infrastructure/repositories/sheets/adapters/application-headers.js'
 
 import { beforeEach, afterEach } from 'vitest'
 
@@ -95,56 +98,70 @@ describe('Bot', () => {
       vi.spyOn(console, 'info').mockImplementation(() => {})
     })
 
-    it('verifica os registros antes de conectar e encerra os recursos na ordem correta', async () => {
-      const unlock = vi.fn()
+    it.each([
+      {
+        headers: APPLICATION_HEADERS,
+        language: 'inglês',
+      },
+      {
+        headers: LOCALIZED_APPLICATION_HEADERS,
+        language: 'português',
+      },
+    ])(
+      'aceita cabeçalhos em $language antes de conectar e encerra os recursos na ordem correta',
+      async ({ headers }) => {
+        injectedSheets.tables.set('CandidaturasV2', [[...headers]])
 
-      vi.spyOn(processLock, 'acquireProcessLock').mockReturnValue(unlock)
+        const unlock = vi.fn()
 
-      const start = vi
-        .spyOn(WhatsAppService.prototype, 'start')
-        .mockResolvedValue()
+        vi.spyOn(processLock, 'acquireProcessLock').mockReturnValue(unlock)
 
-      const pause = vi
-        .spyOn(WhatsAppService.prototype, 'pause')
-        .mockResolvedValue()
+        const start = vi
+          .spyOn(WhatsAppService.prototype, 'start')
+          .mockResolvedValue()
 
-      const stop = vi
-        .spyOn(WhatsAppService.prototype, 'stop')
-        .mockResolvedValue()
+        const pause = vi
+          .spyOn(WhatsAppService.prototype, 'pause')
+          .mockResolvedValue()
 
-      const drain = vi.spyOn(ProcessMessageService.prototype, 'drain')
+        const stop = vi
+          .spyOn(WhatsAppService.prototype, 'stop')
+          .mockResolvedValue()
 
-      const dispose = vi.spyOn(DependencyInjection.prototype, 'dispose')
+        const drain = vi.spyOn(ProcessMessageService.prototype, 'drain')
 
-      const signalCount = process.listenerCount('SIGTERM')
+        const dispose = vi.spyOn(DependencyInjection.prototype, 'dispose')
 
-      const bot = new Bot()
+        const signalCount = process.listenerCount('SIGTERM')
 
-      try {
-        await bot.start()
-        expect(injectedSheets.values.mock.invocationCallOrder[0]).toBeLessThan(
-          start.mock.invocationCallOrder[0]!,
-        )
-        expect(process.listenerCount('SIGTERM')).toBe(signalCount + 1)
-        await expect(bot.start()).rejects.toThrow('já foi iniciada')
-      } finally {
+        const bot = new Bot()
+
+        try {
+          await bot.start()
+          expect(
+            injectedSheets.values.mock.invocationCallOrder[0],
+          ).toBeLessThan(start.mock.invocationCallOrder[0]!)
+          expect(process.listenerCount('SIGTERM')).toBe(signalCount + 1)
+          await expect(bot.start()).rejects.toThrow('já foi iniciada')
+        } finally {
+          await bot.stop()
+        }
+
         await bot.stop()
-      }
+        expect(pause).toHaveBeenCalledTimes(1)
+        expect(drain).toHaveBeenCalledTimes(1)
+        expect(stop).toHaveBeenCalledTimes(1)
+        expect(dispose).toHaveBeenCalledTimes(1)
+        expect(unlock).toHaveBeenCalledTimes(1)
 
-      await bot.stop()
-      expect(pause).toHaveBeenCalledTimes(1)
-      expect(drain).toHaveBeenCalledTimes(1)
-      expect(stop).toHaveBeenCalledTimes(1)
-      expect(dispose).toHaveBeenCalledTimes(1)
-      expect(unlock).toHaveBeenCalledTimes(1)
+        const calls = [pause, drain, stop, dispose, unlock].map(
+          (mock) => mock.mock.invocationCallOrder[0]!,
+        )
 
-      const calls = [pause, drain, stop, dispose, unlock].map(
-        (mock) => mock.mock.invocationCallOrder[0]!,
-      )
-
-      expect(calls).toEqual([...calls].sort((a, b) => a - b))
-      expect(process.listenerCount('SIGTERM')).toBe(signalCount)
-    })
+        expect(calls).toEqual([...calls].sort((a, b) => a - b))
+        expect(process.listenerCount('SIGTERM')).toBe(signalCount)
+      },
+    )
 
     it('libera persistência, conexão e lock se o início do WhatsApp falhar', async () => {
       const unlock = vi.fn()
@@ -193,24 +210,49 @@ describe('Bot', () => {
       expect(unlock).toHaveBeenCalledTimes(1)
     })
 
-    it('informa a falha de validação da planilha sem conectar e libera o lock', async () => {
-      const unlock = vi.fn()
+    it.each([
+      {
+        rows: [
+          [
+            'ID',
+            'TÍTULO',
+            'REGIÃO',
+            'EMPRESA',
+            'CONSULTORIA',
+            'STATUS',
+            'LINK',
+          ],
+        ],
+        message: 'Cabeçalhos incompatíveis: são exigidas oito colunas.',
+      },
+      {
+        rows: [[...APPLICATION_HEADERS], ['', '00042']],
+        message: 'IDs ausentes nas linhas 2 da aba CandidaturasV2.',
+      },
+      {
+        rows: [[...APPLICATION_HEADERS], ['app', '00042'], ['app', '00043']],
+        message: 'IDs duplicados na aba CandidaturasV2.',
+      },
+    ])(
+      'rejeita a planilha antes de conectar e libera o lock ($message)',
+      async ({ rows, message }) => {
+        injectedSheets.tables.set('CandidaturasV2', rows)
 
-      vi.spyOn(processLock, 'acquireProcessLock').mockReturnValue(unlock)
+        const unlock = vi.fn()
 
-      const start = vi
-        .spyOn(WhatsAppService.prototype, 'start')
-        .mockResolvedValue()
+        vi.spyOn(processLock, 'acquireProcessLock').mockReturnValue(unlock)
 
-      const error = new BusinessError(
-        'IDs ausentes nas linhas 5, 14, 38 da aba Painel.',
-      )
+        const start = vi
+          .spyOn(WhatsAppService.prototype, 'start')
+          .mockResolvedValue()
 
-      injectedSheets.values.mockRejectedValueOnce(error)
-      await expect(new Bot().start()).rejects.toBe(error)
-      expect(start).not.toHaveBeenCalled()
-      expect(unlock).toHaveBeenCalledTimes(1)
-    })
+        await expect(new Bot().start()).rejects.toThrow(message)
+        expect(start).not.toHaveBeenCalled()
+        expect(unlock).toHaveBeenCalledTimes(1)
+        expect(injectedSheets.append).not.toHaveBeenCalled()
+        expect(injectedSheets.update).not.toHaveBeenCalled()
+      },
+    )
 
     it('libera o lock sem conectar quando a verificação inicial falha', async () => {
       const unlock = vi.fn()
