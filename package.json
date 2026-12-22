@@ -16,8 +16,7 @@
     "format:check": "node tooling/format.mjs --check",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run typecheck && npm run format:check && npm test && npm run build",
-    "migrate:aggregates": "node --import tsx src/shared-kernel/migrate-aggregates.ts"
+    "check": "npm run typecheck && npm run format:check && npm test && npm run build"
   },
   "dependencies": {
     "@googleapis/sheets": "18.1.3",

@@ -302,26 +302,6 @@ function changeForJob(
   return { after: application.snapshot }
 }
 
-function migrationSource() {
-  return {
-    opportunitiesTitle: 'Oportunidades',
-    applicationsTitle: 'Candidaturas',
-    opportunities: [
-      {
-        id: 'op',
-        opportunity: changeForJob(job, 'app').after.opportunity,
-      },
-    ],
-    applications: [
-      {
-        id: 'app',
-        opportunityId: 'op',
-        status: job.status,
-      },
-    ],
-  }
-}
-
 function createProposalHandlers(
   jobs: MemoryJobs,
   state: MemoryState,
@@ -384,7 +364,6 @@ function createProposalHandlers(
 
 export {
   changeForJob,
-  migrationSource,
   FakeTime,
   job,
   MemoryJobs,

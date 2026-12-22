@@ -8,8 +8,8 @@ Descontinuar a conversão das abas antigas, que nunca receberam candidaturas rea
 
 ## Pontos de entrada
 
-- [migrate-aggregates.ts](../../src/shared-kernel/migrate-aggregates.ts)
-- [migrations](../../src/infrastructure/persistence/migrations)
+- `src/shared-kernel/migrate-aggregates.ts` (removido)
+- `src/infrastructure/persistence/migrations/` (removido)
 - [sqlite-change-proposal-repository.ts](../../src/infrastructure/repositories/sqlite/sqlite-change-proposal-repository.ts)
 - [sheet-table.ts](../../src/infrastructure/repositories/sheets/sheet-table.ts)
 - [stage-runtime.mjs](../../tooling/stage-runtime.mjs)
