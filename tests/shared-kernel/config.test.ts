@@ -36,8 +36,41 @@ describe('configuração de ambiente', () => {
       authorizedPhones: ['5511999999999'],
       whatsappMode: 'self',
       linkWebSearchEnabled: false,
+      memcachedHost: 'localhost',
+      memcachedPort: 11211,
+      memcachedTimeoutMs: 3000,
+      cacheEnvironment: 'development',
     })
     expect(readConfig(environment).databasePath).toContain(ToolResultKind.Data)
+  })
+
+  it('configura endereço, porta, timeout e ambiente do cache', () => {
+    expect(
+      readConfig({
+        ...environment,
+        MEMCACHED_HOST: 'cache.example',
+        MEMCACHED_PORT: '12345',
+        MEMCACHED_TIMEOUT_MS: '500',
+        CACHE_ENVIRONMENT: 'integration-test',
+      }),
+    ).toMatchObject({
+      memcachedHost: 'cache.example',
+      memcachedPort: 12345,
+      memcachedTimeoutMs: 500,
+      cacheEnvironment: 'integration-test',
+    })
+  })
+
+  it.each([
+    ['MEMCACHED_HOST', 'http://cache:11211'],
+    ['MEMCACHED_HOST', '::1'],
+    ['MEMCACHED_PORT', '0'],
+    ['MEMCACHED_PORT', '65536'],
+    ['MEMCACHED_TIMEOUT_MS', '1.5'],
+    ['MEMCACHED_TIMEOUT_MS', '2147483648'],
+    ['CACHE_ENVIRONMENT', 'with spaces'],
+  ])('rejeita configuração inválida de %s', (name, value) => {
+    expect(() => readConfig({ ...environment, [name]: value })).toThrow(name)
   })
 
   it('exige true ou false explícitos para habilitar busca paga', () => {

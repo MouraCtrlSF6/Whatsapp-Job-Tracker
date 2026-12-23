@@ -6,6 +6,12 @@ import { z } from 'zod'
 
 import { WhatsAppMode } from '../infrastructure/services/whatsapp/whatsapp-settings.js'
 
+const POSITIVE_INTEGER = z
+  .string()
+  .regex(/^\d+$/)
+  .transform(Number)
+  .pipe(z.int().positive())
+
 const environmentSchema = z.object({
   OPENAI_API_KEY: z
     .string()
@@ -34,6 +40,15 @@ const environmentSchema = z.object({
     .default('CandidaturasV2'),
   DATABASE_PATH: z.string().default('./data/bot.sqlite'),
   WHATSAPP_AUTH_DIR: z.string().default('./data/whatsapp'),
+  MEMCACHED_HOST: z.union([z.hostname(), z.ipv4()]).default('localhost'),
+  MEMCACHED_PORT: POSITIVE_INTEGER.pipe(z.int().max(65_535)).default(11_211),
+  MEMCACHED_TIMEOUT_MS: POSITIVE_INTEGER.pipe(
+    z.int().max(2_147_483_647),
+  ).default(3_000),
+  CACHE_ENVIRONMENT: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{1,32}$/)
+    .default('development'),
 })
 
 type Environment = z.infer<typeof environmentSchema>
@@ -73,6 +88,10 @@ function configuredValues(value: Environment) {
     applicationsSheetName: value.GOOGLE_APPLICATIONS_SHEET_NAME,
     databasePath: resolve(value.DATABASE_PATH),
     authDirectory: resolve(value.WHATSAPP_AUTH_DIR),
+    memcachedHost: value.MEMCACHED_HOST,
+    memcachedPort: value.MEMCACHED_PORT,
+    memcachedTimeoutMs: value.MEMCACHED_TIMEOUT_MS,
+    cacheEnvironment: value.CACHE_ENVIRONMENT,
   }
 }
 
