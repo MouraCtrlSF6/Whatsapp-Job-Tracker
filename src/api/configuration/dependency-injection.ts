@@ -41,6 +41,8 @@ import { SqliteMessageCleanupStore } from '../../infrastructure/persistence/sqli
 import { SqliteState } from '../../infrastructure/persistence/sqlite/sqlite-state.js'
 import { SheetsJobApplicationRepository } from '../../infrastructure/repositories/sheets/sheets-job-application-repository.js'
 import { SqliteChangeProposalRepository } from '../../infrastructure/repositories/sqlite/sqlite-change-proposal-repository.js'
+import { ICacheService } from '../../infrastructure/services/cache/icache-service.js'
+import { MemcachedService } from '../../infrastructure/services/cache/memcached-service.js'
 import type { LinkReader } from '../../infrastructure/services/links/link-reader.js'
 import { LinksService } from '../../infrastructure/services/links/links-service.js'
 import { SafeLinkReader } from '../../infrastructure/services/links/safe-link-reader.js'
@@ -79,6 +81,7 @@ class DependencyInjection {
       this.createMessageProcessor.bind(this),
     )
     this._factories.set(IWhatsAppService, this.createWhatsAppService.bind(this))
+    this._factories.set(ICacheService, this.createCacheService.bind(this))
   }
 
   getInstance<T>(contract: Contract<T>): T {
@@ -302,6 +305,17 @@ class DependencyInjection {
         this.getInstance(IMessageProcessor).enqueue(message),
       report: (event) => console.info(event),
     })
+  }
+
+  private createCacheService(): ICacheService {
+    const cache = new MemcachedService(
+      this._configuration.memcachedHost,
+      this._configuration.memcachedPort,
+      this._configuration.memcachedTimeoutMs,
+    )
+
+    this._disposers.push(() => cache.close())
+    return cache
   }
 
   private createMessageProcessor(): IMessageProcessor {

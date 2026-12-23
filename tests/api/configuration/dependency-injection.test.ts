@@ -17,6 +17,8 @@ import { IPrepareCreateProposalHandler } from '../../../src/application/handlers
 import { IGetPendingProposalHandler } from '../../../src/application/handlers/get-pending-proposal/iget-pending-proposal-handler.js'
 
 import { IMessageProcessor } from '../../../src/application/service/message-processor/imessage-processor.js'
+import { ICacheService } from '../../../src/infrastructure/services/cache/icache-service.js'
+import { MemcachedService } from '../../../src/infrastructure/services/cache/memcached-service.js'
 
 import { IWhatsAppService } from '../../../src/infrastructure/services/whatsapp/iwhatsapp-service.js'
 
@@ -165,6 +167,28 @@ describe('composição por contratos abstratos', () => {
     } finally {
       container.dispose()
     }
+  })
+
+  it('reutiliza o serviço de cache e só encerra instâncias resolvidas', () => {
+    const close = vi.spyOn(MemcachedService.prototype, 'close')
+    const unused = new DependencyInjection(injectionConfiguration())
+
+    unused.dispose()
+    expect(close).not.toHaveBeenCalled()
+
+    const container = new DependencyInjection(injectionConfiguration())
+
+    try {
+      const cache = container.getInstance(ICacheService)
+
+      expect(cache).toBeInstanceOf(MemcachedService)
+      expect(container.getInstance(ICacheService)).toBe(cache)
+    } finally {
+      container.dispose()
+      container.dispose()
+    }
+
+    expect(close).toHaveBeenCalledTimes(1)
   })
 
   it('compartilha persistência, confirma e deduplica usando os handlers montados', async () => {
