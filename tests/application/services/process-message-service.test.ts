@@ -3,6 +3,7 @@ import { ProcessMessageService } from '../../../src/application/service/message-
 import { TextPresenter } from '../../../src/application/adapters/presentation/text-presenter.js'
 import { notice } from '../../../src/application/mappers/bot-reply-mapper.js'
 import type { IncomingMessageDto } from '../../../src/application/dtos/incoming-message-dto.js'
+import type { ConversationInput } from '../../../src/application/handlers/conversation/iconversation-handler.js'
 import { MemoryState } from '../../support/fakes.js'
 
 const message = (id: string, text = 'Olá'): IncomingMessageDto => ({
@@ -15,7 +16,9 @@ describe('fila e deduplicação', () => {
   function setup() {
     const state = new MemoryState()
 
-    const conversation = { handle: vi.fn(async (text: string) => notice(text)) }
+    const conversation = {
+      handle: vi.fn(async ({ text }: ConversationInput) => notice(text)),
+    }
 
     const sender = { send: vi.fn(async () => {}) }
 
@@ -47,7 +50,10 @@ describe('fila e deduplicação', () => {
       processor.enqueue(message('2', 'Segunda')),
       processor.enqueue(message('1', 'Primeira')),
     ])
-    expect(conversation.handle.mock.calls).toEqual([['Primeira'], ['Segunda']])
+    expect(conversation.handle.mock.calls).toEqual([
+      [{ text: 'Primeira', conversationId: 'authorized' }],
+      [{ text: 'Segunda', conversationId: 'authorized' }],
+    ])
     expect(state.history()).toHaveLength(4)
   })
 

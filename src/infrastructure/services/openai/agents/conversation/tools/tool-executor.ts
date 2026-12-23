@@ -35,9 +35,13 @@ class ToolExecutor implements IToolExecutor {
     )
   }
 
-  async execute(name: string, argumentsValue: unknown): Promise<ToolResult> {
+  public async execute(
+    name: string,
+    argumentsValue: unknown,
+    conversationId: string,
+  ): Promise<ToolResult> {
     try {
-      return await this.dispatch(name, argumentsValue)
+      return await this.dispatch(name, argumentsValue, conversationId)
     } catch (error) {
       const failure =
         error instanceof BusinessError
@@ -57,9 +61,16 @@ class ToolExecutor implements IToolExecutor {
     }
   }
 
-  private async dispatch(name: string, input: unknown): Promise<ToolResult> {
+  private async dispatch(
+    name: string,
+    input: unknown,
+    conversationId: string,
+  ): Promise<ToolResult> {
     const handlers: Partial<
-      Record<ToolName, (input: unknown) => Promise<ToolResult>>
+      Record<
+        ToolName,
+        (input: unknown, conversationId: string) => Promise<ToolResult>
+      >
     > = {
       [ToolName.BeginProposal]: this.beginProposal.bind(this),
       [ToolName.QueryJobs]: this.query.bind(this),
@@ -78,7 +89,7 @@ class ToolExecutor implements IToolExecutor {
       )
     }
 
-    return handler(input)
+    return handler(input, conversationId)
   }
 
   private async query(input: unknown): Promise<ToolResult> {
@@ -119,16 +130,25 @@ class ToolExecutor implements IToolExecutor {
     }
   }
 
-  private async prepareCreate(input: unknown): Promise<ToolResult> {
+  private async prepareCreate(
+    input: unknown,
+    conversationId: string,
+  ): Promise<ToolResult> {
     const request = objectInput(input, ['job'])
 
     return {
       kind: ToolResultKind.Reply,
-      reply: await this._prepareCreateProposalHandler.handle(request.job),
+      reply: await this._prepareCreateProposalHandler.handle({
+        conversationId,
+        job: request.job,
+      }),
     }
   }
 
-  private async prepareEdit(input: unknown): Promise<ToolResult> {
+  private async prepareEdit(
+    input: unknown,
+    conversationId: string,
+  ): Promise<ToolResult> {
     const request = objectInput(input, ['ref', 'job'])
 
     const ref = textField(request.ref, 'ref', 6000)
@@ -137,6 +157,7 @@ class ToolExecutor implements IToolExecutor {
       kind: ToolResultKind.Reply,
       reply: await this._prepareEditProposalHandler.handle({
         ref,
+        conversationId,
         job: request.job,
       }),
     }

@@ -1,4 +1,3 @@
-import type { Clock } from '../../../shared-kernel/contracts/clock.js'
 import type { LinkReader } from '../links/link-reader.js'
 import { lookup } from 'node:dns/promises'
 import OpenAI from 'openai'
@@ -23,7 +22,6 @@ class WebSearchLinkReader implements LinkReader {
   constructor(
     apiKey: string,
     private readonly _model: string,
-    private readonly _clock: Clock,
     private readonly _report: (metrics: SearchMetrics) => void,
     private readonly _resolve: AddressResolver = (host) =>
       lookup(host, { all: true }),
@@ -38,7 +36,7 @@ class WebSearchLinkReader implements LinkReader {
   async read(link: string): ReturnType<LinkReader['read']> {
     const url = new URL(normalizedLink(link))
 
-    const startedAt = this._clock.now()
+    const startedAt = Date.now()
 
     const attempt: SearchAttempt = {
       outcome: SearchOutcome.Unavailable,
@@ -198,7 +196,7 @@ class WebSearchLinkReader implements LinkReader {
     this._report({
       event: 'link_web_search',
       outcome: attempt.outcome,
-      durationMs: Math.max(0, this._clock.now() - startedAt),
+      durationMs: Math.max(0, Date.now() - startedAt),
       requestAttempts: attempt.attempted ? 1 : 0,
       searchCalls: attempt.response?.output.filter(
         (item) => item.type === 'web_search_call',

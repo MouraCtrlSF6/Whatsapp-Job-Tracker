@@ -5,6 +5,7 @@ import type { TurnDto } from '../../../../../application/dtos/turn-dto.js'
 interface IConversationAgent {
   answer(request: {
     text: string
+    conversationId: string
     history: TurnDto[]
     pending?: ProposalDto
   }): Promise<BotReply>

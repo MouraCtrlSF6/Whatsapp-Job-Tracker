@@ -4,16 +4,22 @@ import { JobCommands } from '../../src/application/handlers/conversation/command
 import { ConversationHandler } from '../../src/application/handlers/conversation/conversation-handler.js'
 import { notice } from '../../src/application/mappers/bot-reply-mapper.js'
 import { createProposalHandlers } from './fakes.js'
-import { FakeTime, job, MemoryJobs, MemoryState } from './fakes.js'
+import {
+  SequenceCodes,
+  TEST_CONVERSATION,
+  job,
+  MemoryJobs,
+  MemoryState,
+} from './fakes.js'
 
 function setup() {
   const state = new MemoryState()
 
   const jobs = new MemoryJobs()
 
-  const time = new FakeTime()
+  const codes = new SequenceCodes()
 
-  const prepare = createProposalHandlers(jobs, state, time)
+  const prepare = createProposalHandlers(jobs, state, codes)
 
   const links = {
     read: vi.fn(async () => ({
@@ -49,7 +55,7 @@ function setup() {
       .mockResolvedValue(notice('Cancelada')),
     dismiss: vi
       .spyOn(prepare.dismiss, 'handle')
-      .mockReturnValue(notice('Encerrada')),
+      .mockResolvedValue(notice('Encerrada')),
   }
 
   const conversation = new ConversationHandler(
@@ -69,10 +75,14 @@ function setup() {
     state,
   )
 
+  const converse = (text: string) =>
+    conversation.handle({ text, conversationId: TEST_CONVERSATION })
+
   return {
+    converse,
     state,
     jobs,
-    time,
+    codes,
     prepare,
     toolExecutor,
     links,

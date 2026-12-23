@@ -3,7 +3,11 @@ import type { ToolResult } from '../../../../../../application/dtos/tool-result.
 interface IToolExecutor {
   forMessage?(): IToolExecutor
 
-  execute(name: string, argumentsValue: unknown): Promise<ToolResult>
+  execute(
+    name: string,
+    argumentsValue: unknown,
+    conversationId: string,
+  ): Promise<ToolResult>
 }
 
 export type { IToolExecutor }

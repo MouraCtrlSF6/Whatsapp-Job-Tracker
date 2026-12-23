@@ -26,8 +26,6 @@ import { WhatsAppService } from '../../../src/infrastructure/services/whatsapp/w
 
 import { SqliteState } from '../../../src/infrastructure/persistence/sqlite/sqlite-state.js'
 
-import { SqliteChangeProposalRepository } from '../../../src/infrastructure/repositories/sqlite/sqlite-change-proposal-repository.js'
-
 import { RandomCodeGenerator } from '../../../src/shared-kernel/system-services.js'
 
 import { readConfig } from '../../../src/shared-kernel/config.js'
@@ -65,6 +63,25 @@ vi.mock(
   }),
 )
 
+const constructProposals = vi.hoisted(() => vi.fn())
+
+vi.mock(
+  '../../../src/infrastructure/repositories/change-proposal-repository.js',
+  async () => {
+    const { MemoryChangeProposalRepository } =
+      await import('../../support/memory-change-proposal-repository.js')
+
+    return {
+      ChangeProposalRepository: class extends MemoryChangeProposalRepository {
+        constructor(cache: ICacheService, environment: string) {
+          super()
+          constructProposals(cache, environment)
+        }
+      },
+    }
+  },
+)
+
 function injectionConfiguration() {
   return {
     ...readConfig({
@@ -79,6 +96,7 @@ function injectionConfiguration() {
 
 describe('composição por contratos abstratos', () => {
   beforeEach(() => {
+    constructProposals.mockClear()
     injectedSheets.construct.mockReset()
     injectedSheets.values.mockClear()
     injectedSheets.append.mockClear()
@@ -194,10 +212,7 @@ describe('composição por contratos abstratos', () => {
   it('compartilha persistência, confirma e deduplica usando os handlers montados', async () => {
     const closeHistory = vi.spyOn(SqliteState.prototype, 'close')
 
-    const closeProposals = vi.spyOn(
-      SqliteChangeProposalRepository.prototype,
-      'close',
-    )
+    const closeCache = vi.spyOn(MemcachedService.prototype, 'close')
 
     const remember = vi.spyOn(SqliteState.prototype, 'remember')
 
@@ -206,10 +221,19 @@ describe('composição por contratos abstratos', () => {
     const container = new DependencyInjection(injectionConfiguration())
 
     try {
-      await container.getInstance(IPrepareCreateProposalHandler).handle(job)
+      const proposalHandler = container.getInstance(
+        IPrepareCreateProposalHandler,
+      )
+      const pendingHandler = container.getInstance(IGetPendingProposalHandler)
 
-      const code = container.getInstance(IGetPendingProposalHandler).handle()!
-        .code
+      await proposalHandler.handle({ conversationId: 'owner', job })
+
+      const code = (await pendingHandler.handle('owner'))[0]!.code
+
+      expect(constructProposals).toHaveBeenCalledExactlyOnceWith(
+        container.getInstance(ICacheService),
+        injectionConfiguration().cacheEnvironment,
+      )
 
       expect(code).toMatch(/^[A-F0-9]{6}$/)
 
@@ -232,18 +256,16 @@ describe('composição por contratos abstratos', () => {
         expect.stringContaining('Gravação verificada'),
         expect.any(Function),
       )
-      expect(
-        container.getInstance(IGetPendingProposalHandler).handle(),
-      ).toBeUndefined()
+      expect(await pendingHandler.handle('owner')).toEqual([])
     } finally {
       container.dispose()
       container.dispose()
     }
 
     expect(closeHistory).toHaveBeenCalledTimes(1)
-    expect(closeProposals).toHaveBeenCalledTimes(1)
+    expect(closeCache).toHaveBeenCalledTimes(1)
     expect(closeHistory.mock.invocationCallOrder[0]).toBeLessThan(
-      closeProposals.mock.invocationCallOrder[0]!,
+      closeCache.mock.invocationCallOrder[0]!,
     )
     expect(() => container.getInstance(IReadJobsHandler)).toThrow('encerrado')
   })
@@ -251,10 +273,7 @@ describe('composição por contratos abstratos', () => {
   it('libera somente recursos adquiridos quando a construção falha', () => {
     const closeHistory = vi.spyOn(SqliteState.prototype, 'close')
 
-    const closeProposals = vi.spyOn(
-      SqliteChangeProposalRepository.prototype,
-      'close',
-    )
+    const closeCache = vi.spyOn(MemcachedService.prototype, 'close')
 
     const container = new DependencyInjection(injectionConfiguration())
 
@@ -271,7 +290,7 @@ describe('composição por contratos abstratos', () => {
     }
 
     expect(closeHistory).toHaveBeenCalledTimes(1)
-    expect(closeProposals).not.toHaveBeenCalled()
+    expect(closeCache).not.toHaveBeenCalled()
 
     const unused = new DependencyInjection(injectionConfiguration())
 
@@ -283,12 +302,11 @@ describe('composição por contratos abstratos', () => {
   it('tenta fechar os demais recursos mesmo se um encerramento falhar', () => {
     const closeHistory = vi.spyOn(SqliteState.prototype, 'close')
 
-    const originalClose = SqliteChangeProposalRepository.prototype.close
+    const originalClose = MemcachedService.prototype.close
 
-    vi.spyOn(
-      SqliteChangeProposalRepository.prototype,
-      'close',
-    ).mockImplementation(function (this: SqliteChangeProposalRepository) {
+    vi.spyOn(MemcachedService.prototype, 'close').mockImplementation(function (
+      this: MemcachedService,
+    ) {
       originalClose.call(this)
 
       throw new Error('falha simulada')

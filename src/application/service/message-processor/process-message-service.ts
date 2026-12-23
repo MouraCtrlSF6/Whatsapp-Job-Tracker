@@ -53,7 +53,7 @@ class ProcessMessageService extends IMessageProcessor {
       return
     }
 
-    const answer = await this.answer(message.text)
+    const answer = await this.answer(message)
 
     const reply = this._replyPresenter.present(answer)
 
@@ -105,12 +105,18 @@ class ProcessMessageService extends IMessageProcessor {
     }
   }
 
-  private async answer(text: string): Promise<BotReply> {
+  private async answer({
+    text,
+    replyTo,
+  }: IncomingMessageDto): Promise<BotReply> {
     try {
       const reply =
         text.length > 8000
           ? notice('Mensagem muito longa. Envie até 8.000 caracteres.')
-          : await this._conversationHandler.handle(text)
+          : await this._conversationHandler.handle({
+              text,
+              conversationId: replyTo,
+            })
 
       return reply
     } catch (error) {

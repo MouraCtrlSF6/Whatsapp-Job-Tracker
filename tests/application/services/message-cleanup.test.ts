@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,12 +8,14 @@ import { SqliteMessageCleanupStore } from '../../../src/infrastructure/persisten
 import { TextPresenter } from '../../../src/application/adapters/presentation/text-presenter.js'
 import { MessageCleanupAction } from '../../../src/application/enums/message-cleanup-action.js'
 import type { SentMessageKey } from '../../../src/application/dtos/sent-message-key.js'
+import type { ConversationInput } from '../../../src/application/handlers/conversation/iconversation-handler.js'
 import type { BotReply } from '../../../src/application/dtos/bot-reply.js'
 import { ReplyKind } from '../../../src/application/enums/reply-kind.js'
 import { ProposalKind } from '../../../src/domain/change-proposals/proposal-values.js'
 import { notice } from '../../../src/application/mappers/bot-reply-mapper.js'
 import { job, record, MemoryState } from '../../support/fakes.js'
 import { ApplicationStatus } from '../../../src/domain/job-applications/application-status.js'
+import { TEST_CONVERSATION } from '../../support/fakes.js'
 import { setup as conversationSetup } from '../../support/conversation-fixture.js'
 
 const resources: Array<() => void> = []
@@ -44,22 +46,21 @@ function setup(path = ':memory:') {
 
   resources.push(() => store.close())
 
-  const time = { now: vi.fn(() => 1000) }
-
   let sequence = 0
 
   const log = { error: vi.fn() }
 
   const cleanup = new MessageCleanupService(
     store,
-    time,
     { next: () => `flow-${++sequence}` },
     log,
   )
 
   const history = new MemoryState()
 
-  const conversation = { handle: vi.fn<(text: string) => Promise<BotReply>>() }
+  const conversation = {
+    handle: vi.fn<(input: ConversationInput) => Promise<BotReply>>(),
+  }
 
   let outgoing = 0
 
@@ -110,7 +111,6 @@ function setup(path = ':memory:') {
 
   return {
     store,
-    time,
     log,
     cleanup,
     conversation,
@@ -122,7 +122,11 @@ function setup(path = ':memory:') {
   }
 }
 
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: 1000 }))
+
 afterEach(() => {
+  vi.useRealTimers()
+
   for (const close of resources.splice(0).reverse()) {
     close()
   }
@@ -142,6 +146,7 @@ describe('limpeza das respostas do bot', () => {
     await receive('query', notice('Consulta independente'))
 
     const proposal = await actual.prepare.prepareEdit.handle({
+      conversationId: TEST_CONVERSATION,
       ref: record(job).ref,
       job: { ...job, title: 'Título editado' },
     })
@@ -149,6 +154,7 @@ describe('limpeza das respostas do bot', () => {
     await receive('proposal', proposal)
 
     const correction = await actual.prepare.prepareEdit.handle({
+      conversationId: TEST_CONVERSATION,
       ref: record(job).ref,
       job: { ...job, title: 'Título corrigido' },
     })
@@ -160,7 +166,7 @@ describe('limpeza das respostas do bot', () => {
     await processor.enqueue({
       id: 'confirm',
       replyTo: 'same-number',
-      text: `confirmar ${actual.state.pending()!.code}`,
+      text: `confirmar ${(await actual.state.getPending())!.code}`,
     })
 
     expect(actual.jobs.writes).toBe(1)
@@ -185,17 +191,14 @@ describe('limpeza das respostas do bot', () => {
       const { receive, conversation, sender, processor } = setup()
 
       await receive('old-operation', collecting())
-      await receive(
-        'command',
-        await actual.conversation.handle(`${command} ${job.id}`),
-      )
+      await receive('command', await actual.converse(`${command} ${job.id}`))
       conversation.handle.mockImplementationOnce((text) =>
         actual.conversation.handle(text),
       )
       await processor.enqueue({
         id: 'confirm',
         replyTo: 'same-number',
-        text: `confirmar ${actual.state.pending()!.code}`,
+        text: `confirmar ${(await actual.state.getPending())!.code}`,
       })
 
       expect(actual.jobs.writes).toBe(1)
@@ -249,11 +252,11 @@ describe('limpeza das respostas do bot', () => {
   it.each([ProposalKind.Create, ProposalKind.Edit])(
     'mantém o vínculo de %s incerto até reconciliação posterior à validade',
     async (proposalKind) => {
-      const { receive, bind, sender, time } = setup()
+      const { receive, bind, sender } = setup()
 
       await receive('request', collecting())
       bind()
-      time.now.mockReturnValue(1000 + 16 * 60000)
+      vi.setSystemTime(1000 + 16 * 60000)
       await receive('uncertain', {
         ...notice('Resultado incerto'),
         cleanup: {
@@ -423,10 +426,10 @@ describe('limpeza das respostas do bot', () => {
   )
 
   it('abandona coleta expirada sem incorporar suas mensagens no novo fluxo', async () => {
-    const { receive, time, bind, sender } = setup()
+    const { receive, bind, sender } = setup()
 
     await receive('old', collecting())
-    time.now.mockReturnValue(1000 + 16 * 60000)
+    vi.setSystemTime(1000 + 16 * 60000)
     await receive('new', collecting())
     bind()
     await receive('confirm', committed())
@@ -475,7 +478,7 @@ describe('limpeza das respostas do bot', () => {
 
       const second = setup(path)
 
-      second.time.now.mockReturnValue(1000 + 60 * 60000)
+      vi.setSystemTime(1000 + 60 * 60000)
       await second.receive(
         'reconcile',
         committed('proposal', proposalKind),
@@ -504,13 +507,19 @@ describe('limpeza das respostas do bot', () => {
 
     await receive('collect', collecting())
 
-    const proposal = await actual.prepare.prepareCreate.handle(job)
+    const proposal = await actual.prepare.prepareCreate.handle({
+      conversationId: TEST_CONVERSATION,
+      job: job,
+    })
 
     await receive('proposal', proposal)
 
     const correction = await actual.prepare.prepareCreate.handle({
-      ...job,
-      title: 'Título corrigido',
+      conversationId: TEST_CONVERSATION,
+      job: {
+        ...job,
+        title: 'Título corrigido',
+      },
     })
 
     await receive('correction', correction)
@@ -520,7 +529,7 @@ describe('limpeza das respostas do bot', () => {
     await processor.enqueue({
       id: 'confirm',
       replyTo: 'same-number',
-      text: `confirmar ${actual.state.pending()!.code}`,
+      text: `confirmar ${(await actual.state.getPending())!.code}`,
     })
 
     expect(actual.jobs.writes).toBe(1)

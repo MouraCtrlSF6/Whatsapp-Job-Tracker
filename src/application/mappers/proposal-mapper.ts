@@ -1,4 +1,4 @@
-import type { ProposedChange } from '../../domain/change-proposals/value-objects/proposed-change.js'
+import type { ProposedChangeSnapshot } from '../../domain/change-proposals/value-objects/proposed-change.js'
 import { ApplicationStatus } from '../../domain/job-applications/application-status.js'
 import { JobApplicationFactory } from '../../domain/job-applications/factories/job-application-factory.js'
 import { ExternalOpportunityId } from '../../domain/job-applications/value-objects/external-opportunity-id.js'
@@ -7,35 +7,37 @@ import {
   JobRegion,
 } from '../../domain/job-applications/opportunity-values.js'
 import type { ChangeProposal } from '../../domain/change-proposals/change-proposal.js'
-import { ProposalKind } from '../../domain/change-proposals/proposal-values.js'
+import { InternalError } from '../../domain/errors.js'
 import { ProposalDto } from '../dtos/proposal-dto.js'
 import { TrackedJobRecordDto } from '../dtos/tracked-job-record-dto.js'
 import { jobSignature } from './job-signature-mapper.js'
 import { toTrackedJobDto } from './tracked-job-mapper.js'
 
 function previousRecord(
-  proposal: ChangeProposal,
+  change: ProposedChangeSnapshot,
 ): TrackedJobRecordDto | undefined {
-  if (proposal.kind !== ProposalKind.Edit) {
+  if (!change.before) {
     return undefined
   }
 
-  const job = toTrackedJobDto(proposal.change.before!)
+  const job = toTrackedJobDto(change.before)
 
-  return new TrackedJobRecordDto(
-    job,
-    jobSignature(job),
-    proposal.change.after.id,
-  )
+  return new TrackedJobRecordDto(job, jobSignature(job), change.after.id)
 }
 
 function toProposalDto(proposal: ChangeProposal): ProposalDto {
+  const { change, code } = proposal
+
+  if (!change || !code) {
+    throw new InternalError('A proposta ainda não está preparada.')
+  }
+
   return new ProposalDto(
-    proposal.code,
+    code,
     proposal.kind,
     proposal.scope,
-    toTrackedJobDto(proposal.change.after),
-    previousRecord(proposal),
+    toTrackedJobDto(change.after),
+    previousRecord(change),
     proposal.state,
     proposal.expiresAt,
     proposal.id,
@@ -45,7 +47,7 @@ function toProposalDto(proposal: ChangeProposal): ProposalDto {
 function toProposedChange(
   input: Record<string, unknown>,
   applicationId: string,
-): ProposedChange {
+): ProposedChangeSnapshot {
   const application = JobApplicationFactory.create(applicationId, {
     externalId: new ExternalOpportunityId(input.id as string | undefined).value,
     title: input.title as string,

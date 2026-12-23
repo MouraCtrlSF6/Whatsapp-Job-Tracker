@@ -45,15 +45,17 @@ class JobCommands implements IJobCommands {
     )
   }
 
-  async setStatus(id: string, status: ApplicationStatus): Promise<BotReply> {
+  public async setStatus(
+    id: string,
+    status: ApplicationStatus,
+    conversationId: string,
+  ): Promise<BotReply> {
     const record = await this.getJobById(id)
 
     const reply = await this._prepareEditProposalHandler.handle({
+      conversationId,
       ref: record.ref,
-      job: {
-        ...record.job,
-        status,
-      },
+      job: { status },
     })
 
     if (reply.kind !== ReplyKind.Proposal) {

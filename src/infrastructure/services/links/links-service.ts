@@ -1,4 +1,3 @@
-import type { Clock } from '../../../shared-kernel/contracts/clock.js'
 import type { LinkReader } from './link-reader.js'
 
 import { BusinessError } from '../../../domain/errors.js'
@@ -23,7 +22,6 @@ class LinksService implements LinkReader {
   constructor(
     private readonly _directReader: LinkReader,
     private readonly _searchReader: LinkReader | undefined,
-    private readonly _clock: Clock,
   ) {}
 
   forMessage(): LinkReader {
@@ -120,7 +118,7 @@ class LinksService implements LinkReader {
 
     this._cache.delete(link)
 
-    if (!cached || cached.expiresAt <= this._clock.now()) {
+    if (!cached || cached.expiresAt <= Date.now()) {
       return undefined
     }
 
@@ -138,7 +136,7 @@ class LinksService implements LinkReader {
 
       this.remember(link, {
         page,
-        expiresAt: this._clock.now() + 15 * 60000,
+        expiresAt: Date.now() + 15 * 60000,
       })
 
       return page
@@ -147,12 +145,12 @@ class LinksService implements LinkReader {
         error instanceof BusinessError
           ? error
           : new BusinessError(
-            'A leitura direta falhou e a busca está indisponível. Envie os dados da vaga por texto.',
-          )
+              'A leitura direta falhou e a busca está indisponível. Envie os dados da vaga por texto.',
+            )
 
       this.remember(link, {
         error: failure,
-        expiresAt: this._clock.now() + 5 * 60000,
+        expiresAt: Date.now() + 5 * 60000,
       })
 
       throw failure

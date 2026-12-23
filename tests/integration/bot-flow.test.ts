@@ -24,7 +24,12 @@ import { WebSearchLinkReader } from '../../src/infrastructure/services/openai/we
 
 import { searchResponse } from '../support/search-response.js'
 
-import { FakeTime, job, MemoryJobs, MemoryState } from '../support/fakes.js'
+import {
+  SequenceCodes,
+  job,
+  MemoryJobs,
+  MemoryState,
+} from '../support/fakes.js'
 
 import { JobCommands } from '../../src/application/handlers/conversation/commands/job-commands.js'
 
@@ -48,9 +53,9 @@ describe('fluxo completo com serviços simulados', () => {
 
     const jobs = new MemoryJobs()
 
-    const time = new FakeTime()
+    const codes = new SequenceCodes()
 
-    const prepare = createProposalHandlers(jobs, state, time)
+    const prepare = createProposalHandlers(jobs, state, codes)
 
     const client = {
       create: vi
@@ -108,19 +113,12 @@ describe('fluxo completo com serviços simulados', () => {
           body: '',
         }),
       ),
-      new WebSearchLinkReader(
-        'search-key',
-        'test-model',
-        time,
-        vi.fn(),
-        async () => [
-          {
-            address: '93.184.216.34',
-            family: 4,
-          },
-        ],
-      ),
-      time,
+      new WebSearchLinkReader('search-key', 'test-model', vi.fn(), async () => [
+        {
+          address: '93.184.216.34',
+          family: 4,
+        },
+      ]),
     )
 
     const scope = vi.spyOn(links, 'forMessage')
@@ -187,6 +185,17 @@ describe('fluxo completo com serviços simulados', () => {
       text: 'confirmar 000001',
     }
 
+    await processor.enqueue({
+      ...confirmation,
+      id: 'other-confirm',
+      replyTo: 'other-owner',
+    })
+    expect(jobs.writes).toBe(0)
+    expect(sender.send).toHaveBeenLastCalledWith(
+      'other-owner',
+      expect.stringContaining('Código inválido'),
+    )
+
     await processor.enqueue(confirmation)
     await processor.enqueue(confirmation)
     expect(jobs.writes).toBe(1)
@@ -195,6 +204,7 @@ describe('fluxo completo com serviços simulados', () => {
       expect.stringContaining('Gravação verificada'),
     )
     await prepare.prepareEdit.handle({
+      conversationId: 'owner',
       ref: jobs.snapshot.records[0]!.ref,
       job: {
         ...job,
@@ -204,7 +214,7 @@ describe('fluxo completo com serviços simulados', () => {
     await processor.enqueue({
       id: 'third',
       replyTo: 'owner',
-      text: `confirmar ${state.pending()!.code}`,
+      text: `confirmar ${(await state.getPending('owner'))!.code}`,
     })
     expect(jobs.writes).toBe(2)
     expect(jobs.snapshot.records[0]!.job.status).toBe(ApplicationStatus.Applied)

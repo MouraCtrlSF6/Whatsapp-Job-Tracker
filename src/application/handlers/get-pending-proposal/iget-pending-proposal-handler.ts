@@ -2,10 +2,10 @@ import type { IHandler } from '../ihandler.js'
 import type { ProposalDto } from '../../dtos/proposal-dto.js'
 
 abstract class IGetPendingProposalHandler implements IHandler<
-  void,
-  ProposalDto | undefined
+  string,
+  ProposalDto[]
 > {
-  abstract handle(): ProposalDto | undefined
+  public abstract handle(input: string): Promise<ProposalDto[]>
 }
 
 export { IGetPendingProposalHandler }

@@ -1,4 +1,5 @@
-import type { Clock } from '../../src/shared-kernel/contracts/clock.js'
+import type { ChangeProposal } from '../../src/domain/change-proposals/change-proposal.js'
+import { MemoryChangeProposalRepository } from './memory-change-proposal-repository.js'
 import type { IRandomCodeGenerator } from '../../src/shared-kernel/contracts/irandom-code-generator.js'
 import { ReadJobsHandler } from '../../src/application/handlers/read-jobs/read-jobs-handler.js'
 
@@ -37,16 +38,7 @@ import {
 
 import { toTrackedJobDto } from '../../src/application/mappers/tracked-job-mapper.js'
 
-import type {
-  ChangeProposal,
-  ProposalSnapshot,
-} from '../../src/domain/change-proposals/change-proposal.js'
-
-import { ChangeProposalFactory } from '../../src/domain/change-proposals/factories/change-proposal-factory.js'
-
-import type { IChangeProposalRepository } from '../../src/domain/change-proposals/repositories/ichange-proposal-repository.js'
-
-import type { ProposedChange } from '../../src/domain/change-proposals/value-objects/proposed-change.js'
+import type { ProposedChangeSnapshot } from '../../src/domain/change-proposals/value-objects/proposed-change.js'
 
 import { JobApplicationFactory } from '../../src/domain/job-applications/factories/job-application-factory.js'
 
@@ -68,6 +60,8 @@ import type { MessageLedger } from '../../src/infrastructure/persistence/sqlite/
 import type { ProcessedMessageDto } from '../../src/application/dtos/processed-message-dto.js'
 
 import type { TurnDto } from '../../src/application/dtos/turn-dto.js'
+
+const TEST_CONVERSATION = 'same-number'
 
 const job: TrackedJobDto = {
   id: '00042',
@@ -202,28 +196,23 @@ class MemoryJobs {
 }
 
 class MemoryState
-  implements IChangeProposalRepository, HistoryStore, MessageLedger
+  extends MemoryChangeProposalRepository
+  implements HistoryStore, MessageLedger
 {
-  proposal?: ProposalSnapshot
-
   turns: TurnDto[] = []
 
   messages = new Map<string, ProcessedMessageDto>()
 
-  pending() {
-    return this.proposal
-      ? ChangeProposalFactory.rehydrate(structuredClone(this.proposal))
-      : undefined
+  public async getPending(conversationId = TEST_CONVERSATION) {
+    const pending = await this.findByConversation(conversationId)
+
+    return pending[0]?.proposal
   }
 
-  save(proposal: ChangeProposal) {
-    this.proposal = structuredClone(proposal.snapshot)
-  }
+  public async replacePending(proposal: ChangeProposal) {
+    const stored = await this.findById(proposal.conversationId, proposal.id)
 
-  remove(id: string) {
-    if (this.proposal?.id === id) {
-      this.proposal = undefined
-    }
+    await this.save(proposal, stored!.version)
   }
 
   history() {
@@ -266,18 +255,12 @@ class MemoryState
   }
 }
 
-class FakeTime implements Clock, IRandomCodeGenerator {
-  time = 1800000000000
-
+class SequenceCodes implements IRandomCodeGenerator {
   sequence = 0
 
   private _identity = 0
 
   ids = { next: () => 'identity-' + ++this._identity }
-
-  now() {
-    return this.time
-  }
 
   next() {
     return (++this.sequence).toString(16).padStart(6, '0').toUpperCase()
@@ -287,7 +270,7 @@ class FakeTime implements Clock, IRandomCodeGenerator {
 function changeForJob(
   view: TrackedJobDto,
   applicationId: string,
-): ProposedChange {
+): ProposedChangeSnapshot {
   const application = JobApplicationFactory.create(applicationId, {
     externalId: view.id,
     title: view.title,
@@ -305,7 +288,7 @@ function changeForJob(
 function createProposalHandlers(
   jobs: MemoryJobs,
   state: MemoryState,
-  time: FakeTime,
+  codes: SequenceCodes,
 ) {
   const reconcileProposalHandler = new ReconcileProposalHandler(
     jobs.applicationRepository,
@@ -316,9 +299,8 @@ function createProposalHandlers(
   const prepareCreateProposalHandler = new PrepareCreateProposalHandler(
     jobs.applicationRepository,
     state,
-    time,
-    time,
-    time.ids,
+    codes,
+    codes.ids,
     'Painel',
     jobs.queryHandlers.read,
   )
@@ -326,9 +308,8 @@ function createProposalHandlers(
   const prepareEditProposalHandler = new PrepareEditProposalHandler(
     jobs.applicationRepository,
     state,
-    time,
-    time,
-    time.ids,
+    codes,
+    codes.ids,
     'Painel',
     jobs.queryHandlers.read,
     jobs.queryHandlers.findByRef,
@@ -337,7 +318,6 @@ function createProposalHandlers(
   const confirmProposalHandler = new ConfirmProposalHandler(
     jobs.applicationRepository,
     state,
-    time,
     'Painel',
     reconcileProposalHandler,
   )
@@ -349,7 +329,7 @@ function createProposalHandlers(
 
   const dismissProposalHandler = new DismissProposalHandler(state)
 
-  const getPendingProposalHandler = new GetPendingProposalHandler(state, time)
+  const getPendingProposalHandler = new GetPendingProposalHandler(state)
 
   return {
     reconcile: reconcileProposalHandler,
@@ -364,7 +344,8 @@ function createProposalHandlers(
 
 export {
   changeForJob,
-  FakeTime,
+  SequenceCodes,
+  TEST_CONVERSATION,
   job,
   MemoryJobs,
   MemoryState,

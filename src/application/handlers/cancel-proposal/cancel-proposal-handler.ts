@@ -1,3 +1,4 @@
+import type { ChangeProposal } from '../../../domain/change-proposals/change-proposal.js'
 import { ProposalState } from '../../../domain/change-proposals/proposal-values.js'
 import type { IChangeProposalRepository } from '../../../domain/change-proposals/repositories/ichange-proposal-repository.js'
 import type { BotReply } from '../../dtos/bot-reply.js'
@@ -13,19 +14,31 @@ class CancelProposalHandler extends ICancelProposalHandler {
     super()
   }
 
-  async handle(): Promise<BotReply> {
-    const proposal = this._changeProposalRepository.pending()
+  public async handle(conversationId: string): Promise<BotReply> {
+    const pending = (
+      await this._changeProposalRepository.findByConversation(conversationId)
+    ).filter(({ proposal }) => !proposal.isExpired())
+
+    if (pending.length > 1) {
+      return notice('Há mais de uma proposta pendente nesta conversa.')
+    }
+
+    const stored = pending[0]
+    const proposal = stored?.proposal
 
     if (!proposal) {
       return this.cancelledNotice()
     }
 
-    if (proposal.state !== ProposalState.Prepared) {
-      return this.cancelUncertain(proposal.code)
+    if (
+      proposal.state === ProposalState.Applying ||
+      proposal.state === ProposalState.Uncertain
+    ) {
+      return this.cancelUncertain(proposal)
     }
 
     proposal.cancel()
-    this._changeProposalRepository.remove(proposal.id)
+    await this._changeProposalRepository.remove(proposal, stored.version)
 
     return this.cancelledNotice()
   }
@@ -34,10 +47,14 @@ class CancelProposalHandler extends ICancelProposalHandler {
     return notice('Proposta cancelada. Nenhuma gravação foi iniciada.')
   }
 
-  private async cancelUncertain(code: string): Promise<BotReply> {
-    const result = await this._reconcileProposalHandler.handle()
+  private async cancelUncertain(proposal: ChangeProposal): Promise<BotReply> {
+    const { conversationId, id, code } = proposal
+    const result = await this._reconcileProposalHandler.handle({
+      conversationId,
+      proposalId: id,
+    })
 
-    if (!this._changeProposalRepository.pending()) {
+    if (!(await this._changeProposalRepository.findById(conversationId, id))) {
       return result
     }
 

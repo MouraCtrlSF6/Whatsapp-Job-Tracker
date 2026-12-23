@@ -1,143 +1,215 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChangeProposalFactory } from '../../../src/domain/change-proposals/factories/change-proposal-factory.js'
 import {
   ProposalKind,
   ProposalState,
 } from '../../../src/domain/change-proposals/proposal-values.js'
+import { ApplicationStatus } from '../../../src/domain/job-applications/application-status.js'
+import { JobRegion } from '../../../src/domain/job-applications/opportunity-values.js'
 import { changeForJob, job } from '../../support/fakes.js'
 
-function proposal() {
-  return ChangeProposalFactory.create(
-    {
-      id: 'proposal',
-      code: 'ABC123',
-      kind: ProposalKind.Create,
-      scope: 'Painel',
-      change: changeForJob(job, 'app'),
-    },
-    1000,
-  )
+const startedAt = 1000
+const duration = 900_000
+
+const metadata = {
+  id: 'proposal',
+  conversationId: 'example@g.us',
+  kind: ProposalKind.Create,
+  scope: 'Painel',
 }
 
-describe('ChangeProposal e sua factory', () => {
-  it('define validade de 15 minutos e exige código vigente antes de aplicar', () => {
-    const change = proposal()
+const message = {
+  id: 'message',
+  conversationId: metadata.conversationId,
+}
 
-    expect(change.expiresAt).toBe(901000)
-    expect(() => change.begin('FFFFFF', 1000)).toThrow()
-    expect(change.state).toBe(ProposalState.Prepared)
+const change = changeForJob(job, 'app')
 
-    change.begin('abc123', 1000)
-
-    expect(change.state).toBe(ProposalState.Applying)
-    expect(() => change.cancel()).toThrow()
-
-    change.markUncertain()
-    change.commit()
-
-    expect(change.state).toBe(ProposalState.Committed)
-    expect(() => change.begin('ABC123', 1000)).toThrow()
+function prepared() {
+  return ChangeProposalFactory.create({
+    ...metadata,
+    code: 'ABC123',
+    change,
   })
+}
 
-  it('expira exatamente no limite sem permitir aplicação', () => {
-    const change = proposal()
-
-    expect(() => change.expire(change.expiresAt - 1)).toThrow()
-    expect(() => change.begin(change.code, change.expiresAt)).toThrow()
-
-    change.expire(change.expiresAt)
-
-    expect(change.state).toBe(ProposalState.Expired)
-  })
-
-  it('distingue cancelamento de descarte de intenção incerta', () => {
-    const cancelled = proposal()
-
-    cancelled.cancel()
-
-    expect(cancelled.state).toBe(ProposalState.Cancelled)
-
-    const uncertain = proposal()
-
-    uncertain.begin(uncertain.code, 1000)
-    uncertain.markUncertain()
-
-    expect(() => uncertain.dismiss('FFFFFF')).toThrow()
-
-    uncertain.dismiss(uncertain.code)
-
-    expect(uncertain.state).toBe(ProposalState.Dismissed)
-  })
-
-  it('reconstitui intenção em andamento preservando IDs e sem reiniciar validade', () => {
-    const change = proposal()
-
-    change.begin(change.code, 1000)
-
-    const restored = ChangeProposalFactory.rehydrate(change.snapshot)
-
-    expect(restored.snapshot).toEqual(change.snapshot)
-    expect(Object.isFrozen(restored.change)).toBe(true)
-    expect(() =>
-      ChangeProposalFactory.rehydrate({
-        ...change.snapshot,
-        code: 'invalid',
-      }),
-    ).toThrow()
-  })
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(startedAt)
 })
 
-describe('alteração singular da proposta', () => {
-  it('exige before somente na edição e protege a identidade da candidatura', () => {
-    const original = proposal()
+afterEach(() => {
+  vi.useRealTimers()
+})
 
-    const before = original.change.after
-
-    expect(() =>
-      ChangeProposalFactory.rehydrate({
-        ...original.snapshot,
-        kind: ProposalKind.Edit,
-      }),
-    ).toThrow('anteriores')
-    expect(() =>
-      ChangeProposalFactory.rehydrate({
-        ...original.snapshot,
-        change: {
-          before,
-          after: before,
-        },
-      }),
-    ).toThrow('anteriores')
-    expect(() =>
-      ChangeProposalFactory.rehydrate({
-        ...original.snapshot,
-        kind: ProposalKind.Edit,
-        change: {
-          before,
-          after: {
-            ...before,
-            id: 'changed',
-          },
-        },
-      }),
-    ).toThrow('identidade')
-
-    const edit = ChangeProposalFactory.rehydrate({
-      ...original.snapshot,
-      kind: ProposalKind.Edit,
-      change: {
-        before,
-        after: {
-          ...before,
-          opportunity: {
-            ...before.opportunity,
-            title: 'Novo',
-          },
-        },
-      },
+describe('ChangeProposal', () => {
+  it('acumula dados parciais e preserva a identidade e as referências ao preparar', () => {
+    const proposal = ChangeProposalFactory.createDraft({
+      ...metadata,
+      draft: { id: 'app' },
     })
 
-    expect(edit.change.before?.id).toBe(edit.change.after.id)
-    expect(Object.isFrozen(edit.change.after.opportunity)).toBe(true)
+    expect(proposal.code).toBeUndefined()
+    expect(proposal.change).toBeUndefined()
+    expect(() => proposal.begin('ABC123')).toThrow()
+
+    proposal.updateDraft({ opportunity: { title: job.title } })
+    proposal.addMessageReference(message)
+    vi.setSystemTime(startedAt + 100)
+    proposal.updateDraft({ opportunity: { company: job.company } })
+
+    expect(proposal.draft?.snapshot).toEqual({
+      id: 'app',
+      opportunity: {
+        title: job.title,
+        company: job.company,
+      },
+    })
+    expect(proposal.expiresAt).toBe(startedAt + 100 + duration)
+    expect(() =>
+      proposal.prepare(
+        {
+          after: {
+            ...change.after,
+            id: 'different',
+          },
+        },
+        'ABC123',
+      ),
+    ).toThrow('identidade')
+
+    vi.setSystemTime(startedAt + 200)
+    proposal.prepare(change, 'ABC123')
+    expect(proposal.id).toBe(metadata.id)
+    expect(proposal.scope).toBe(metadata.scope)
+    expect(proposal.conversationId).toBe(metadata.conversationId)
+    expect(proposal.state).toBe(ProposalState.Prepared)
+    expect(proposal.draft).toBeUndefined()
+    expect(proposal.change?.after).toEqual(change.after)
+    expect(proposal.messages).toEqual([message])
+    expect(proposal.expiresAt).toBe(startedAt + 200 + duration)
+  })
+
+  it('preserva o before original e exige o último código após duas correções', () => {
+    const before = change.after
+    const proposal = ChangeProposalFactory.create({
+      ...metadata,
+      kind: ProposalKind.Edit,
+      code: 'ABC123',
+      change: {
+        before,
+        after: before,
+      },
+    })
+    const independent = prepared()
+    const afterStatus = {
+      ...before,
+      status: ApplicationStatus.Applied,
+    }
+    const afterRegion = {
+      ...afterStatus,
+      opportunity: {
+        ...afterStatus.opportunity,
+        region: JobRegion.NorthAmerica,
+      },
+    }
+
+    vi.setSystemTime(startedAt + 100)
+    proposal.revise(afterStatus, 'ABC124')
+    expect(() => proposal.revise(afterRegion, 'ABC124')).toThrow()
+    expect(() => proposal.revise(afterRegion, 'ABC123')).toThrow()
+    vi.setSystemTime(startedAt + 200)
+    proposal.revise(afterRegion, 'ABC125')
+
+    expect(proposal.change?.before).toEqual(before)
+    expect(proposal.change?.after).toEqual(afterRegion)
+    expect(proposal.expiresAt).toBe(startedAt + 200 + duration)
+    expect(independent.expiresAt).toBe(startedAt + duration)
+    expect(() => proposal.begin('ABC123')).toThrow()
+    expect(() => proposal.begin('ABC124')).toThrow()
+    proposal.begin('abc125')
+    expect(proposal.state).toBe(ProposalState.Applying)
+    expect(() => proposal.begin('ABC125')).toThrow()
+    expect(() => proposal.revise(afterRegion, 'ABC126')).toThrow()
+  })
+
+  it('renova o prazo nas mutações e mantém o vencimento em leitura e duplicata', () => {
+    const proposal = prepared()
+
+    vi.setSystemTime(startedAt + 100)
+    proposal.addMessageReference(message)
+    expect(proposal.expiresAt).toBe(startedAt + 100 + duration)
+
+    vi.setSystemTime(startedAt + 200)
+    proposal.addMessageReference(message)
+    expect(proposal.expiresAt).toBe(startedAt + 100 + duration)
+    expect(proposal.snapshot.expiresAt).toBe(startedAt + 100 + duration)
+
+    proposal.begin('ABC123')
+    expect(proposal.expiresAt).toBe(startedAt + 200 + duration)
+
+    vi.setSystemTime(startedAt + 300)
+    proposal.markUncertain()
+    expect(proposal.expiresAt).toBe(startedAt + 300 + duration)
+  })
+
+  it('não permite reanimar rascunho ou proposta expirada no limite do prazo', () => {
+    const draft = ChangeProposalFactory.createDraft(metadata)
+    const proposal = prepared()
+    expect(() => proposal.expire()).toThrow()
+
+    vi.setSystemTime(startedAt + duration)
+    expect(proposal.isExpired()).toBe(true)
+    expect(() => draft.updateDraft({ id: 'app' })).toThrow()
+    expect(() => draft.prepare(change, 'ABC123')).toThrow()
+    expect(() => proposal.revise(change.after, 'ABC124')).toThrow()
+    expect(() => proposal.begin('ABC123')).toThrow()
+    expect(() => proposal.addMessageReference(message)).toThrow()
+    expect(proposal.expiresAt).toBe(startedAt + duration)
+
+    proposal.expire()
+    draft.expire()
+    expect(proposal.isClosed).toBe(true)
+    expect(draft.isClosed).toBe(true)
+    expect(() => proposal.snapshot).toThrow()
+    expect(() => draft.snapshot).toThrow()
+  })
+
+  it('mantém as referências depois de commit e bloqueia qualquer nova transição', () => {
+    const proposal = prepared()
+    proposal.addMessageReference(message)
+    proposal.begin('ABC123')
+    proposal.markUncertain()
+    proposal.commit()
+
+    expect(proposal.isClosed).toBe(true)
+    expect(proposal.messages).toEqual([message])
+    expect(proposal.matchesCode('ABC123')).toBe(false)
+    expect(() => proposal.snapshot).toThrow()
+    expect(() => proposal.begin('ABC123')).toThrow()
+    expect(() => proposal.commit()).toThrow()
+    expect(() => proposal.markUncertain()).toThrow()
+    expect(() => proposal.addMessageReference(message)).toThrow()
+  })
+
+  it('cancela propostas sem execução e exige código para descartar gravação iniciada', () => {
+    const draft = ChangeProposalFactory.createDraft(metadata)
+    const cancelled = prepared()
+    draft.cancel()
+    cancelled.cancel()
+    expect(draft.isClosed).toBe(true)
+    expect(cancelled.isClosed).toBe(true)
+    expect(() => draft.cancel()).toThrow()
+    expect(() => cancelled.snapshot).toThrow()
+
+    const uncertain = prepared()
+    uncertain.begin('ABC123')
+    uncertain.markUncertain()
+    expect(() => uncertain.cancel()).toThrow()
+    expect(() => uncertain.dismiss('FFFFFF')).toThrow()
+    uncertain.dismiss('abc123')
+    expect(uncertain.isClosed).toBe(true)
+    expect(() => uncertain.dismiss('ABC123')).toThrow()
+    expect(() => uncertain.snapshot).toThrow()
   })
 })

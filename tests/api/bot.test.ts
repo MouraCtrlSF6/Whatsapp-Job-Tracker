@@ -12,7 +12,7 @@ import { WhatsAppService } from '../../src/infrastructure/services/whatsapp/what
 
 import { SqliteState } from '../../src/infrastructure/persistence/sqlite/sqlite-state.js'
 
-import { SqliteChangeProposalRepository } from '../../src/infrastructure/repositories/sqlite/sqlite-change-proposal-repository.js'
+import { MemcachedService } from '../../src/infrastructure/services/cache/memcached-service.js'
 
 import { readConfig } from '../../src/shared-kernel/config.js'
 import {
@@ -177,17 +177,14 @@ describe('Bot', () => {
 
       const closeHistory = vi.spyOn(SqliteState.prototype, 'close')
 
-      const closeProposals = vi.spyOn(
-        SqliteChangeProposalRepository.prototype,
-        'close',
-      )
+      const closeCache = vi.spyOn(MemcachedService.prototype, 'close')
 
       const signalCount = process.listenerCount('SIGTERM')
 
       await expect(new Bot().start()).rejects.toThrow('Falha ao iniciar.')
       expect(stop).toHaveBeenCalledTimes(1)
       expect(closeHistory).toHaveBeenCalledTimes(1)
-      expect(closeProposals).toHaveBeenCalledTimes(1)
+      expect(closeCache).toHaveBeenCalledTimes(1)
       expect(unlock).toHaveBeenCalledTimes(1)
       expect(process.listenerCount('SIGTERM')).toBe(signalCount)
     })

@@ -28,7 +28,7 @@ class ProposalDto {
     before: TrackedJobRecordDto | undefined,
     state: ProposalState,
     expiresAt: number,
-    public readonly id?: string,
+    public readonly id: string,
   ) {
     this.code = code
     this.kind = kind

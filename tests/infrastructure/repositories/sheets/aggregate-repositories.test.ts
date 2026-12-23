@@ -11,7 +11,11 @@ import {
   REGION_PREFIXES,
   STATUS_PREFIXES,
 } from '../../../../src/shared-kernel/constants/job-presentation-constants.js'
-import { MemoryState, FakeTime } from '../../../support/fakes.js'
+import {
+  TEST_CONVERSATION,
+  MemoryState,
+  SequenceCodes,
+} from '../../../support/fakes.js'
 import { ReadJobsHandler } from '../../../../src/application/handlers/read-jobs/read-jobs-handler.js'
 import { FindJobByRefHandler } from '../../../../src/application/handlers/find-job-by-ref/find-job-by-ref-handler.js'
 import { PrepareEditProposalHandler } from '../../../../src/application/handlers/prepare-edit-proposal/prepare-edit-proposal-handler.js'
@@ -363,31 +367,25 @@ describe('adaptação dos cabeçalhos e valores', () => {
 
     const state = new MemoryState()
 
-    const time = new FakeTime()
+    const codes = new SequenceCodes()
 
     const read = new ReadJobsHandler(repository, 'Painel')
 
     const prepare = new PrepareEditProposalHandler(
       repository,
       state,
-      time,
-      time,
-      time.ids,
+      codes,
+      codes.ids,
       'Painel',
       read,
       new FindJobByRefHandler(read),
     )
 
-    const reconcile = new ReconcileProposalHandler(
-      repository,
-      state,
-      'Painel'
-    )
+    const reconcile = new ReconcileProposalHandler(repository, state, 'Painel')
 
     const confirm = new ConfirmProposalHandler(
       repository,
       state,
-      time,
       'Painel',
       reconcile,
     )
@@ -395,6 +393,7 @@ describe('adaptação dos cabeçalhos e valores', () => {
     const record = (await read.handle()).records[0]!
 
     await prepare.handle({
+      conversationId: TEST_CONVERSATION,
       ref: record.ref,
       job: {
         ...job,
@@ -411,7 +410,12 @@ describe('adaptação dos cabeçalhos e valores', () => {
 
       throw new Error('Timeout após escrita')
     })
-    expect(await confirm.handle(state.pending()!.code)).toMatchObject({
+    expect(
+      await confirm.handle({
+        conversationId: TEST_CONVERSATION,
+        code: (await state.getPending(TEST_CONVERSATION))!.code!,
+      }),
+    ).toMatchObject({
       kind: ReplyKind.Committed,
       job: {
         ...job,
@@ -424,7 +428,7 @@ describe('adaptação dos cabeçalhos e valores', () => {
         values: [['✨ APLICADO']],
       },
     ])
-    expect(state.pending()).toBeUndefined()
+    expect(await state.getPending(TEST_CONVERSATION)).toBeUndefined()
     expect(rows[1]![3]).toBe('BRASIL')
   })
 })

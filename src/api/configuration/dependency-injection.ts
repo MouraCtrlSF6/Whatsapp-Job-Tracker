@@ -40,7 +40,7 @@ import type { IMessageCleanupService } from '../../application/service/message-c
 import { SqliteMessageCleanupStore } from '../../infrastructure/persistence/sqlite/sqlite-message-cleanup-store.js'
 import { SqliteState } from '../../infrastructure/persistence/sqlite/sqlite-state.js'
 import { SheetsJobApplicationRepository } from '../../infrastructure/repositories/sheets/sheets-job-application-repository.js'
-import { SqliteChangeProposalRepository } from '../../infrastructure/repositories/sqlite/sqlite-change-proposal-repository.js'
+import { ChangeProposalRepository } from '../../infrastructure/repositories/change-proposal-repository.js'
 import { ICacheService } from '../../infrastructure/services/cache/icache-service.js'
 import { MemcachedService } from '../../infrastructure/services/cache/memcached-service.js'
 import type { LinkReader } from '../../infrastructure/services/links/link-reader.js'
@@ -55,7 +55,6 @@ import { loadConfiguration } from '../../shared-kernel/config.js'
 import {
   ConsoleLogger,
   RandomCodeGenerator,
-  SystemClock,
   UuidIds,
 } from '../../shared-kernel/system-services.js'
 
@@ -169,10 +168,6 @@ class DependencyInjection {
     )
   }
 
-  private clock(): SystemClock {
-    return this.shared(SystemClock, () => new SystemClock())
-  }
-
   private confirmationCodeGenerator(): RandomCodeGenerator {
     return this.shared(RandomCodeGenerator, () => new RandomCodeGenerator())
   }
@@ -206,16 +201,15 @@ class DependencyInjection {
     })
   }
 
-  private changeProposalRepository(): SqliteChangeProposalRepository {
-    return this.shared(SqliteChangeProposalRepository, () => {
-      const repository = new SqliteChangeProposalRepository(
-        this._configuration.databasePath,
-      )
-
-      this._disposers.push(() => repository.close())
-
-      return repository
-    })
+  private changeProposalRepository(): ChangeProposalRepository {
+    return this.shared(
+      ChangeProposalRepository,
+      () =>
+        new ChangeProposalRepository(
+          this.getInstance(ICacheService),
+          this._configuration.cacheEnvironment,
+        ),
+    )
   }
 
   private messageCleanup(): IMessageCleanupService {
@@ -228,7 +222,6 @@ class DependencyInjection {
 
       return new MessageCleanupService(
         store,
-        this.clock(),
         this.aggregateIdGenerator(),
         new ConsoleLogger(),
       )
@@ -239,7 +232,7 @@ class DependencyInjection {
     return this.shared(LinksService, () => {
       const direct = new SafeLinkReader()
 
-      return new LinksService(direct, this.searchReader(), this.clock())
+      return new LinksService(direct, this.searchReader())
     })
   }
 
@@ -251,7 +244,6 @@ class DependencyInjection {
     return new WebSearchLinkReader(
       this._configuration.apiKey,
       this._configuration.model,
-      this.clock(),
       (metrics) => console.info(JSON.stringify(metrics)),
     )
   }
@@ -398,7 +390,6 @@ class DependencyInjection {
     return new ConfirmProposalHandler(
       this.applicationRepository(),
       this.changeProposalRepository(),
-      this.clock(),
       this.trackingScope,
       this.getInstance(IReconcileProposalHandler),
     )
@@ -438,10 +429,7 @@ class DependencyInjection {
   }
 
   private createGetPendingProposalHandler(): IGetPendingProposalHandler {
-    return new GetPendingProposalHandler(
-      this.changeProposalRepository(),
-      this.clock(),
-    )
+    return new GetPendingProposalHandler(this.changeProposalRepository())
   }
 
   private createListJobsHandler(): IListJobsHandler {
@@ -452,7 +440,6 @@ class DependencyInjection {
     return new PrepareCreateProposalHandler(
       this.applicationRepository(),
       this.changeProposalRepository(),
-      this.clock(),
       this.confirmationCodeGenerator(),
       this.aggregateIdGenerator(),
       this.trackingScope,
@@ -464,7 +451,6 @@ class DependencyInjection {
     return new PrepareEditProposalHandler(
       this.applicationRepository(),
       this.changeProposalRepository(),
-      this.clock(),
       this.confirmationCodeGenerator(),
       this.aggregateIdGenerator(),
       this.trackingScope,

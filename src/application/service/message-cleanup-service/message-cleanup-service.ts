@@ -1,4 +1,3 @@
-import type { Clock } from '../../../shared-kernel/contracts/clock.js'
 import type { IdGenerator } from '../../../shared-kernel/contracts/id-generator.js'
 import type { OperationalLogger } from '../../../shared-kernel/contracts/operational-logger.js'
 import type { BotReply } from '../../dtos/bot-reply.js'
@@ -14,7 +13,6 @@ import { IMessageCleanupService } from './imessage-cleanup-service.js'
 class MessageCleanupService extends IMessageCleanupService {
   constructor(
     private readonly _store: MessageCleanupStore,
-    private readonly _clock: Clock,
     private readonly _ids: IdGenerator,
     private readonly _logger: OperationalLogger,
   ) {
@@ -85,7 +83,7 @@ class MessageCleanupService extends IMessageCleanupService {
       flow.expiresAt = reply.cleanup.expiresAt ?? flow.expiresAt
     }
 
-    if (flow && flow.expiresAt <= this._clock.now()) {
+    if (flow && flow.expiresAt <= Date.now()) {
       this._store.abandon()
 
       return undefined
@@ -97,7 +95,7 @@ class MessageCleanupService extends IMessageCleanupService {
   private newFlow(): ProposalMessageFlow {
     return {
       id: this._ids.next(),
-      expiresAt: this._clock.now() + 15 * 60000,
+      expiresAt: Date.now() + 15 * 60000,
     }
   }
 

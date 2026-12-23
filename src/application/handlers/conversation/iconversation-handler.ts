@@ -1,8 +1,18 @@
+import type { IHandler } from '../ihandler.js'
 import type { BotReply } from '../../dtos/bot-reply.js'
-import { IHandler } from '../ihandler.js'
 
-abstract class IConversationHandler implements IHandler<string, BotReply> {
-  abstract handle(text: string): Promise<BotReply>
+type ConversationInput = {
+  readonly text: string
+  readonly conversationId: string
+}
+
+abstract class IConversationHandler implements IHandler<
+  ConversationInput,
+  BotReply
+> {
+  public abstract handle(input: ConversationInput): Promise<BotReply>
 }
 
 export { IConversationHandler }
+
+export type { ConversationInput }

@@ -3,38 +3,62 @@ import { JobApplicationFactory } from '../../job-applications/factories/job-appl
 import type { ApplicationSnapshot } from '../../job-applications/job-application.js'
 import { ProposalKind } from '../proposal-values.js'
 
-interface ProposedChange {
+type ProposedChangeSnapshot = {
   readonly before?: ApplicationSnapshot
   readonly after: ApplicationSnapshot
 }
 
-function proposedChange(
-  input: ProposedChange,
-  kind: ProposalKind,
-): ProposedChange {
-  const after = JobApplicationFactory.rehydrate(input.after).snapshot
+class ProposedChange {
+  private readonly _snapshot: ProposedChangeSnapshot
 
-  const before =
-    input.before && JobApplicationFactory.rehydrate(input.before).snapshot
+  public constructor(
+    input: ProposedChangeSnapshot,
+    private readonly _kind: ProposalKind,
+  ) {
+    const after = JobApplicationFactory.rehydrate(input.after).snapshot
+    const before =
+      input.before && JobApplicationFactory.rehydrate(input.before).snapshot
 
-  if (before && before.id !== after.id) {
-    throw new BusinessError(
-      'Uma proposta não pode alterar a identidade do agregado.',
-    )
+    if (before && before.id !== after.id) {
+      throw new BusinessError(
+        'Uma proposta não pode alterar a identidade do agregado.',
+      )
+    }
+
+    if ((_kind === ProposalKind.Create) === (before !== undefined)) {
+      throw new BusinessError(
+        'Os estados anteriores não correspondem ao tipo de proposta.',
+      )
+    }
+
+    this._snapshot = Object.freeze({
+      before,
+      after,
+    })
+    Object.freeze(this)
   }
 
-  if ((kind === ProposalKind.Create) === (before !== undefined)) {
-    throw new BusinessError(
-      'Os estados anteriores não correspondem ao tipo de proposta.',
-    )
+  public get snapshot(): ProposedChangeSnapshot {
+    return this._snapshot
   }
 
-  return Object.freeze({
-    before,
-    after,
-  })
+  public revise(after: ApplicationSnapshot): ProposedChange {
+    if (after.id !== this.snapshot.after.id) {
+      throw new BusinessError(
+        'Uma proposta não pode alterar a identidade do agregado.',
+      )
+    }
+
+    return new ProposedChange(
+      {
+        before: this.snapshot.before,
+        after,
+      },
+      this._kind,
+    )
+  }
 }
 
-export { proposedChange }
+export { ProposedChange }
 
-export type { ProposedChange }
+export type { ProposedChangeSnapshot }

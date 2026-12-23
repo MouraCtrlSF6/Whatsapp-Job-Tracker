@@ -33,7 +33,7 @@ function setup() {
   const reader = new WebSearchLinkReader(
     'test-key',
     'configured-model',
-    { now: () => 100 },
+
     report,
     async () => [
       {
@@ -54,6 +54,8 @@ afterEach(() => vi.useRealTimers())
 
 describe('extração isolada com busca web', () => {
   it('envia somente a URL com ferramentas, domínio e orçamento restritos', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
+
     const { reader, client, report } = setup()
 
     expect(await reader.read(`${link}#fragment`)).toMatchObject({

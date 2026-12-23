@@ -24,7 +24,7 @@ describe('cliente interno de busca', () => {
     const reader = new WebSearchLinkReader(
       'test-key',
       'configured-model',
-      { now: () => 100 },
+
       vi.fn(),
       async () => [{ address: '93.184.216.34', family: 4 }],
     )

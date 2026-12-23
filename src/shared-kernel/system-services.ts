@@ -1,14 +1,7 @@
-import type { Clock } from './contracts/clock.js'
 import type { IdGenerator } from './contracts/id-generator.js'
 import type { IRandomCodeGenerator } from './contracts/irandom-code-generator.js'
 import type { OperationalLogger } from './contracts/operational-logger.js'
 import { randomBytes, randomUUID } from 'node:crypto'
-
-class SystemClock implements Clock {
-  now(): number {
-    return Date.now()
-  }
-}
 
 class RandomCodeGenerator implements IRandomCodeGenerator {
   next(): string {
@@ -30,4 +23,4 @@ class ConsoleLogger implements OperationalLogger {
   }
 }
 
-export { SystemClock, RandomCodeGenerator, ConsoleLogger, UuidIds }
+export { RandomCodeGenerator, ConsoleLogger, UuidIds }

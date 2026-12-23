@@ -40,7 +40,7 @@ class OpenAIAgent implements IConversationAgent {
     })
   }
 
-  async answer(
+  public async answer(
     request: Parameters<IConversationAgent['answer']>[0],
   ): Promise<BotReply> {
     const toolExecutor = this._toolExecutor.forMessage?.() ?? this._toolExecutor
@@ -72,6 +72,7 @@ class OpenAIAgent implements IConversationAgent {
         toolExecutor,
         input,
         context,
+        request.conversationId,
       )
 
       if (reply) {
@@ -161,9 +162,14 @@ class OpenAIAgent implements IConversationAgent {
       arguments: string
     },
     toolExecutor: IToolExecutor,
+    conversationId: string,
   ) {
     try {
-      return await toolExecutor.execute(call.name, JSON.parse(call.arguments))
+      return await toolExecutor.execute(
+        call.name,
+        JSON.parse(call.arguments),
+        conversationId,
+      )
     } catch (error) {
       if (!(error instanceof SyntaxError)) {
         throw error
@@ -184,9 +190,14 @@ class OpenAIAgent implements IConversationAgent {
     toolExecutor: IToolExecutor,
     input: ResponseInput,
     context: { cleanup?: MessageCleanupMetadata },
+    conversationId: string,
   ): Promise<BotReply | undefined> {
     for (const call of calls) {
-      const result = await this.executeToolCall(call, toolExecutor)
+      const result = await this.executeToolCall(
+        call,
+        toolExecutor,
+        conversationId,
+      )
 
       if (result.kind === ToolResultKind.Data && result.cleanup) {
         context.cleanup = result.cleanup

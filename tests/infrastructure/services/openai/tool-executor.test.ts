@@ -4,7 +4,7 @@ import { ReplyKind } from '../../../../src/application/enums/reply-kind.js'
 import { ToolName } from '../../../../src/application/enums/tool-name.js'
 import { ToolResultKind } from '../../../../src/application/enums/tool-result-kind.js'
 import { ApplicationStatus } from '../../../../src/domain/job-applications/application-status.js'
-import { job, record } from '../../../support/fakes.js'
+import { TEST_CONVERSATION, job, record } from '../../../support/fakes.js'
 import { MessageCleanupAction } from '../../../../src/application/enums/message-cleanup-action.js'
 
 describe('ToolExecutor', () => {
@@ -17,7 +17,11 @@ describe('ToolExecutor', () => {
       const { toolExecutor, jobs } = setup()
 
       expect(
-        await toolExecutor.execute(ToolName.BeginProposal, { newProposal }),
+        await toolExecutor.execute(
+          ToolName.BeginProposal,
+          { newProposal },
+          TEST_CONVERSATION,
+        ),
       ).toEqual({
         kind: ToolResultKind.Data,
         value: { collecting: true },
@@ -25,9 +29,13 @@ describe('ToolExecutor', () => {
       })
       expect(jobs.writes).toBe(0)
       expect(
-        await toolExecutor.execute(ToolName.BeginProposal, {
-          newProposal: 'true',
-        }),
+        await toolExecutor.execute(
+          ToolName.BeginProposal,
+          {
+            newProposal: 'true',
+          },
+          TEST_CONVERSATION,
+        ),
       ).toMatchObject({
         value: { error: expect.stringContaining('booleano') },
       })
@@ -38,32 +46,46 @@ describe('ToolExecutor', () => {
     const { toolExecutor, jobs, state } = setup()
 
     expect(
-      await toolExecutor.execute(ToolName.PrepareCreate, { job }),
+      await toolExecutor.execute(
+        ToolName.PrepareCreate,
+        { job },
+        TEST_CONVERSATION,
+      ),
     ).toMatchObject({
       kind: ToolResultKind.Reply,
       reply: { kind: ReplyKind.Proposal },
     })
     expect(jobs.writes).toBe(0)
-    expect(state.pending()).toBeDefined()
-    expect(await toolExecutor.execute('gravar', { job })).toMatchObject({
+    expect(await state.getPending(TEST_CONVERSATION)).toBeDefined()
+    expect(
+      await toolExecutor.execute('gravar', { job }, TEST_CONVERSATION),
+    ).toMatchObject({
       kind: ToolResultKind.Data,
       value: { error: expect.any(String) },
     })
     expect(
-      await toolExecutor.execute(ToolName.PrepareCreate, {
-        job: {
-          ...job,
-          region: 'Marte',
+      await toolExecutor.execute(
+        ToolName.PrepareCreate,
+        {
+          job: {
+            ...job,
+            region: 'Marte',
+          },
         },
-      }),
+        TEST_CONVERSATION,
+      ),
     ).toMatchObject({
       kind: ToolResultKind.Data,
       value: { error: expect.stringContaining('region') },
     })
     expect(
-      await toolExecutor.execute(ToolName.QueryJobs, {
-        filters: { foo: 'bar' },
-      }),
+      await toolExecutor.execute(
+        ToolName.QueryJobs,
+        {
+          filters: { foo: 'bar' },
+        },
+        TEST_CONVERSATION,
+      ),
     ).toMatchObject({
       kind: ToolResultKind.Data,
       value: { error: expect.any(String) },
@@ -81,12 +103,16 @@ describe('ToolExecutor', () => {
       }),
     )
     expect(
-      await toolExecutor.execute(ToolName.QueryJobs, {
-        filters: {
-          status: ApplicationStatus.Pending,
-          company: null,
+      await toolExecutor.execute(
+        ToolName.QueryJobs,
+        {
+          filters: {
+            status: ApplicationStatus.Pending,
+            company: null,
+          },
         },
-      }),
+        TEST_CONVERSATION,
+      ),
     ).toMatchObject({
       kind: ToolResultKind.Data,
       value: {
@@ -96,9 +122,13 @@ describe('ToolExecutor', () => {
       },
     })
 
-    const result = await toolExecutor.execute(ToolName.ReadLink, {
-      link: job.link,
-    })
+    const result = await toolExecutor.execute(
+      ToolName.ReadLink,
+      {
+        link: job.link,
+      },
+      TEST_CONVERSATION,
+    )
 
     expect(result).toMatchObject({
       kind: ToolResultKind.Data,
@@ -114,9 +144,13 @@ describe('ToolExecutor', () => {
 
     links.read.mockRejectedValueOnce(new Error('token=secret'))
 
-    const result = await toolExecutor.execute(ToolName.ReadLink, {
-      link: job.link,
-    })
+    const result = await toolExecutor.execute(
+      ToolName.ReadLink,
+      {
+        link: job.link,
+      },
+      TEST_CONVERSATION,
+    )
 
     expect(JSON.stringify(result)).not.toContain('secret')
     expect(JSON.stringify(result)).toContain('texto')

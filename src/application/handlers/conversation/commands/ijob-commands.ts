@@ -5,7 +5,11 @@ interface IJobCommands {
   verify(id: string): Promise<BotReply>
   list(status: string): Promise<BotReply>
   count(status: string): Promise<BotReply>
-  setStatus(id: string, status: ApplicationStatus): Promise<BotReply>
+  setStatus(
+    id: string,
+    status: ApplicationStatus,
+    conversationId: string,
+  ): Promise<BotReply>
 }
 
 export { IJobCommands }

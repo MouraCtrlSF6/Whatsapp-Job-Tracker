@@ -1,13 +1,13 @@
-import { ChangeProposalFactory } from '../../../domain/change-proposals/factories/change-proposal-factory.js'
+import {
+  addPreparedProposal,
+  revisePreparedProposal,
+} from '../../service/prepared-proposals.js'
 import {
   ProposalKind,
   ProposalState,
 } from '../../../domain/change-proposals/proposal-values.js'
 import type { IChangeProposalRepository } from '../../../domain/change-proposals/repositories/ichange-proposal-repository.js'
-import type { ProposedChange } from '../../../domain/change-proposals/value-objects/proposed-change.js'
 import { BusinessError } from '../../../domain/errors.js'
-import { JobApplicationFactory } from '../../../domain/job-applications/factories/job-application-factory.js'
-import type { Clock } from '../../../shared-kernel/contracts/clock.js'
 import type { IdGenerator } from '../../../shared-kernel/contracts/id-generator.js'
 import type { IRandomCodeGenerator } from '../../../shared-kernel/contracts/irandom-code-generator.js'
 
@@ -29,13 +29,15 @@ import { toTrackedJobDto } from '../../mappers/tracked-job-mapper.js'
 
 import type { IFindJobByRefHandler } from '../find-job-by-ref/ifind-job-by-ref-handler.js'
 import type { IReadJobsHandler } from '../read-jobs/iread-jobs-handler.js'
-import { IPrepareEditProposalHandler } from './iprepare-edit-proposal-handler.js'
+import {
+  IPrepareEditProposalHandler,
+  type PrepareEditProposalInput,
+} from './iprepare-edit-proposal-handler.js'
 
 class PrepareEditProposalHandler extends IPrepareEditProposalHandler {
   constructor(
     private readonly _applicationRepository: IJobApplicationRepository,
     private readonly _changeProposalRepository: IChangeProposalRepository,
-    private readonly _clock: Clock,
     private readonly _confirmationCodeGenerator: IRandomCodeGenerator,
     private readonly _aggregateIdGenerator: IdGenerator,
     private readonly _trackingScope: string,
@@ -45,38 +47,79 @@ class PrepareEditProposalHandler extends IPrepareEditProposalHandler {
     super()
   }
 
-  async handle(request: { ref: string; job: unknown }): Promise<BotReply> {
-    this.ensureCanPrepare()
+  public async handle({
+    conversationId,
+    ref,
+    job,
+  }: PrepareEditProposalInput): Promise<BotReply> {
+    const input = objectInput(job, JOB_FIELDS)
+    const record = await this._findJobByRefHandler.handle(ref)
 
-    const input = objectInput(request.job, JOB_FIELDS)
+    const stored = await this._changeProposalRepository.findByApplicationId(
+      conversationId,
+      record.applicationId,
+    )
 
-    const record = await this._findJobByRefHandler.handle(request.ref)!
-
-    const updated = toProposedChange(input, record.applicationId)
-
-    this.ensureChanged(record, updated)
-
-    await this.ensureUnique(updated.after)
-
-    return this.propose(this.editChanges(record, updated), ProposalKind.Edit)
-  }
-
-  private ensureCanPrepare(): void {
-    const proposal = this._changeProposalRepository.pending()
-
-    if (proposal && proposal.state !== ProposalState.Prepared) {
+    if (
+      stored &&
+      !stored.proposal.isExpired() &&
+      stored.proposal.state !== ProposalState.Prepared
+    ) {
       throw new BusinessError(
-        'Há uma gravação de resultado incerto. Envie reconciliar antes de outro pedido.',
+        'Já existe uma proposta em andamento para esta vaga. Envie reconciliar antes de outro pedido.',
       )
     }
-  }
 
-  private ensureChanged(
-    record: TrackedJobRecordDto,
-    updated: ProposedChange,
-  ): void {
-    if (jobSignature(toTrackedJobDto(updated.after)) === record.ref) {
+    const previous = stored && !stored.proposal.isExpired() ? stored : undefined
+    const pendingChange = previous?.proposal.change
+    const base = pendingChange
+      ? toTrackedJobDto(pendingChange.after)
+      : record.job
+    const updates =
+      pendingChange && JOB_FIELDS.every((field) => Object.hasOwn(input, field))
+        ? Object.fromEntries(
+            JOB_FIELDS.filter(
+              (field) => input[field] !== record.job[field],
+            ).map((field) => [field, input[field]]),
+          )
+        : input
+
+    const { after } = toProposedChange(
+      { ...base, ...updates },
+      record.applicationId,
+    )
+
+    if (jobSignature(toTrackedJobDto(after)) === jobSignature(base)) {
       throw new BusinessError('Os dados já estão assim.')
+    }
+
+    await this.ensureUnique(after)
+
+    const proposal = previous
+      ? await revisePreparedProposal(
+          this._changeProposalRepository,
+          this._confirmationCodeGenerator,
+          previous,
+          after,
+        )
+      : await addPreparedProposal(
+          this._changeProposalRepository,
+          this._confirmationCodeGenerator,
+          {
+            id: this._aggregateIdGenerator.next(),
+            conversationId,
+            scope: this._trackingScope,
+            kind: ProposalKind.Edit,
+            change: {
+              before: this.currentSnapshot(record),
+              after,
+            },
+          },
+        )
+
+    return {
+      kind: ReplyKind.Proposal,
+      proposal: toProposalDto(proposal),
     }
   }
 
@@ -111,40 +154,8 @@ class PrepareEditProposalHandler extends IPrepareEditProposalHandler {
       .map((record) => record.job)
   }
 
-  private propose(change: ProposedChange, kind: ProposalKind): BotReply {
-    const proposal = ChangeProposalFactory.create(
-      {
-        id: this._aggregateIdGenerator.next(),
-        code: this._confirmationCodeGenerator.next(),
-        scope: this._trackingScope,
-        kind,
-        change,
-      },
-      this._clock.now(),
-    )
-
-    this._changeProposalRepository.save(proposal)
-
-    return {
-      kind: ReplyKind.Proposal,
-      proposal: toProposalDto(proposal),
-    }
-  }
-
-  private editChanges(
-    record: TrackedJobRecordDto,
-    updated: ProposedChange,
-  ): ProposedChange {
-    const previous = toProposedChange({ ...record.job }, record.applicationId)
-
-    const application = JobApplicationFactory.rehydrate(previous.after)
-
-    application.revise(updated.after.status, updated.after.opportunity)
-
-    return {
-      before: previous.after,
-      after: application.snapshot,
-    }
+  private currentSnapshot(record: TrackedJobRecordDto): ApplicationSnapshot {
+    return toProposedChange({ ...record.job }, record.applicationId).after
   }
 }
 

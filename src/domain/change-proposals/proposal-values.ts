@@ -4,13 +4,10 @@ enum ProposalKind {
 }
 
 enum ProposalState {
+  Draft = 'draft',
   Prepared = 'prepared',
   Applying = 'applying',
   Uncertain = 'uncertain',
-  Committed = 'committed',
-  Cancelled = 'cancelled',
-  Expired = 'expired',
-  Dismissed = 'dismissed',
 }
 
 export { ProposalKind, ProposalState }

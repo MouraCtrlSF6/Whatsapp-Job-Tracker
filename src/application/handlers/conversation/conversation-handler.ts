@@ -3,6 +3,7 @@ import { BusinessError, InternalError } from '../../../domain/errors.js'
 import { ApplicationStatus } from '../../../domain/job-applications/application-status.js'
 import type { HistoryStore } from '../../../infrastructure/persistence/sqlite/history-store.js'
 import type { IConversationAgent } from '../../../infrastructure/services/openai/agents/conversation/iconversation-agent.js'
+import type { ProposalDto } from '../../dtos/proposal-dto.js'
 import type { BotReply } from '../../dtos/bot-reply.js'
 import { MessageCleanupAction } from '../../enums/message-cleanup-action.js'
 import { ConversationCommand } from '../../enums/conversation-command.js'
@@ -15,9 +16,15 @@ import type { IGetPendingProposalHandler } from '../get-pending-proposal/iget-pe
 import type { IReconcileProposalHandler } from '../reconcile-proposal/ireconcile-proposal-handler.js'
 import { COMMAND_HELP } from './commands/command-help.js'
 import type { IJobCommands } from './commands/ijob-commands.js'
-import { IConversationHandler } from './iconversation-handler.js'
+import {
+  IConversationHandler,
+  type ConversationInput,
+} from './iconversation-handler.js'
 
-type CommandHandler = (argument: string) => BotReply | Promise<BotReply>
+type CommandHandler = (
+  argument: string,
+  conversationId: string,
+) => BotReply | Promise<BotReply>
 
 class ConversationHandler extends IConversationHandler {
   constructor(
@@ -33,23 +40,26 @@ class ConversationHandler extends IConversationHandler {
     super()
   }
 
-  async handle(text: string): Promise<BotReply> {
+  public async handle(input: ConversationInput): Promise<BotReply> {
     try {
-      return await this.runInstructionsInternally(text)
+      return await this.runInstructionsInternally(input)
     } catch (error) {
       if (error instanceof InternalError) {
-        return this.askAgent(text)
+        return this.askAgent(input)
       }
 
       if (error instanceof BusinessError) {
-        return this.fallbackInstructionsToAgent(error, text)
+        return this.fallbackInstructionsToAgent(error, input)
       }
 
       throw error
     }
   }
 
-  private runInstructionsInternally(text: string): Promise<BotReply> {
+  private runInstructionsInternally({
+    text,
+    conversationId,
+  }: ConversationInput): Promise<BotReply> {
     const [command = '', ...commandArguments] = text.trim().split(/\s+/)
 
     const argument = commandArguments.join(' ').trim()
@@ -70,16 +80,16 @@ class ConversationHandler extends IConversationHandler {
       )
     }
 
-    return this.commandReply(commandName, handler, argument)
+    return this.commandReply(commandName, handler, argument, conversationId)
   }
 
   private fallbackInstructionsToAgent(
     error: BusinessError,
-    text: string,
+    input: ConversationInput,
   ): Promise<BotReply> {
     const replyHeader = `${error.message}\n_Comando encaminhado ao agente:_\n`
 
-    return this.askAgent(text).then((agentReply) => {
+    return this.askAgent(input).then((agentReply) => {
       if (agentReply.kind !== ReplyKind.Notice) {
         return agentReply
       }
@@ -95,6 +105,7 @@ class ConversationHandler extends IConversationHandler {
     command: ConversationCommand,
     handler: CommandHandler,
     argument: string,
+    conversationId: string,
   ): Promise<BotReply> {
     const controls = [
       ConversationCommand.Confirm,
@@ -105,40 +116,39 @@ class ConversationHandler extends IConversationHandler {
     ]
 
     if (!controls.includes(command)) {
-      return handler(argument)
+      return handler(argument, conversationId)
     }
 
-    const reply = await handler(argument)
+    const reply = await handler(argument, conversationId)
 
     if (reply.kind === ReplyKind.Committed) {
       return reply
     }
 
-    const pending = this._getPendingProposalHandler.handle()
+    const pending = await this._getPendingProposalHandler.handle(conversationId)
 
-    if (!pending) {
+    if (!pending.length) {
       return {
         ...reply,
         cleanup: { action: MessageCleanupAction.End },
       }
     }
 
-    return this.cleanupReply(reply, pending)
+    const selected =
+      pending.length === 1
+        ? pending[0]
+        : pending.find(({ code }) => code === argument.toUpperCase())
+
+    return selected ? this.cleanupReply(reply, selected) : reply
   }
 
-  private cleanupReply(
-    reply: BotReply,
-    pending: NonNullable<ReturnType<IGetPendingProposalHandler['handle']>>,
-  ): BotReply {
+  private cleanupReply(reply: BotReply, pending: ProposalDto): BotReply {
     return {
       ...reply,
       cleanup: {
         action: MessageCleanupAction.Continue,
         proposalId: pending.id,
-        expiresAt:
-          pending.state === ProposalState.Prepared
-            ? pending.expiresAt
-            : Number.MAX_SAFE_INTEGER,
+        expiresAt: pending.expiresAt,
       },
     }
   }
@@ -179,67 +189,115 @@ class ConversationHandler extends IConversationHandler {
     return this._jobCommands.count(status)
   }
 
-  private apply(externalId: string): Promise<BotReply> {
-    return this._jobCommands.setStatus(externalId, ApplicationStatus.Applied)
+  private apply(externalId: string, conversationId: string): Promise<BotReply> {
+    return this._jobCommands.setStatus(
+      externalId,
+      ApplicationStatus.Applied,
+      conversationId,
+    )
   }
 
-  private approve(externalId: string): Promise<BotReply> {
-    return this._jobCommands.setStatus(externalId, ApplicationStatus.Offered)
+  private approve(
+    externalId: string,
+    conversationId: string,
+  ): Promise<BotReply> {
+    return this._jobCommands.setStatus(
+      externalId,
+      ApplicationStatus.Offered,
+      conversationId,
+    )
   }
 
-  private reject(externalId: string): Promise<BotReply> {
-    return this._jobCommands.setStatus(externalId, ApplicationStatus.Rejected)
+  private reject(
+    externalId: string,
+    conversationId: string,
+  ): Promise<BotReply> {
+    return this._jobCommands.setStatus(
+      externalId,
+      ApplicationStatus.Rejected,
+      conversationId,
+    )
   }
 
-  private confirm(code: string): BotReply | Promise<BotReply> {
+  private confirm(
+    code: string,
+    conversationId: string,
+  ): BotReply | Promise<BotReply> {
     if (!/^[a-f\d]{6}$/i.test(code)) {
       return notice(
         'Use confirmar seguido do código de seis caracteres da proposta.',
       )
     }
 
-    return this._confirmProposalHandler.handle(code.toUpperCase())
+    return this._confirmProposalHandler.handle({
+      conversationId,
+      code: code.toUpperCase(),
+    })
   }
 
-  private dismiss(code: string): BotReply {
+  private dismiss(
+    code: string,
+    conversationId: string,
+  ): BotReply | Promise<BotReply> {
     if (!/^[a-f\d]{6}$/i.test(code)) {
       return notice(
         'Use encerrar seguido do código de seis caracteres da pendência.',
       )
     }
 
-    return this._dismissProposalHandler.handle(code.toUpperCase())
+    return this._dismissProposalHandler.handle({
+      conversationId,
+      code: code.toUpperCase(),
+    })
   }
 
-  private cancel(argument: string): BotReply | Promise<BotReply> {
+  private cancel(
+    argument: string,
+    conversationId: string,
+  ): BotReply | Promise<BotReply> {
     if (argument) {
       return notice('Use cancelar sem argumentos.')
     }
 
-    return this._cancelProposalHandler.handle()
+    return this._cancelProposalHandler.handle(conversationId)
   }
 
-  private reconcile(argument: string): BotReply | Promise<BotReply> {
+  private reconcile(
+    argument: string,
+    conversationId: string,
+  ): BotReply | Promise<BotReply> {
     if (argument) {
       return notice('Use reconciliar sem argumentos.')
     }
 
-    return this._reconcileProposalHandler.handle()
+    return this._reconcileProposalHandler.handle({ conversationId })
   }
 
-  private async askAgent(text: string): Promise<BotReply> {
-    const pending = this._getPendingProposalHandler.handle()
+  private async askAgent({
+    text,
+    conversationId,
+  }: ConversationInput): Promise<BotReply> {
+    const pending = await this._getPendingProposalHandler.handle(conversationId)
 
-    if (pending && pending.state !== ProposalState.Prepared) {
-      const reply = await this._reconcileProposalHandler.handle()
+    const inProgress = pending.filter(
+      ({ state }) => state !== ProposalState.Prepared,
+    )
 
-      return this.cleanupReply(reply, pending)
+    if (inProgress.length > 0) {
+      const reply = await this._reconcileProposalHandler.handle({
+        conversationId,
+      })
+
+      return inProgress.length === 1 && reply.kind !== ReplyKind.Committed
+        ? this.cleanupReply(reply, inProgress[0]!)
+        : reply
     }
 
     return this._conversationAgent.answer({
       text,
+      conversationId,
       history: this._messageHistory.history(),
-      pending,
+      pending: pending.length === 1 ? pending[0] : undefined,
     })
   }
 }

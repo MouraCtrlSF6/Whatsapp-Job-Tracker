@@ -121,6 +121,7 @@ describe('apresentação das vagas no WhatsApp', () => {
       const reply = presenter.present({
         kind: ReplyKind.Proposal,
         proposal: {
+          id: 'proposal',
           code: 'ABC123',
           kind,
           location: 'Painel',

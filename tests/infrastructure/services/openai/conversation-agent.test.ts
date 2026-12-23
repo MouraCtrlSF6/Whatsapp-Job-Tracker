@@ -86,6 +86,7 @@ describe('adaptador OpenAI Responses API', () => {
 
     expect(
       await agent.answer({
+        conversationId: 'request-owner',
         text: 'Cadastre esta vaga',
         history: [],
       }),
@@ -94,6 +95,7 @@ describe('adaptador OpenAI Responses API', () => {
     })
     expect(
       await agent.answer({
+        conversationId: 'request-owner',
         text: 'Outra consulta',
         history: [],
       }),
@@ -101,6 +103,7 @@ describe('adaptador OpenAI Responses API', () => {
   })
 
   const request = {
+    conversationId: 'request-owner',
     text: 'Consulte vagas',
     history: [
       {

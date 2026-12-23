@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { LinksService } from '../../../../src/infrastructure/services/links/links-service.js'
 
@@ -23,7 +23,7 @@ const dns = async () => [
 ]
 
 function setup() {
-  let now = 0
+  vi.useFakeTimers({ toFake: ['Date'], now: 0 })
 
   const direct = {
     read: vi.fn(async () => {
@@ -40,21 +40,19 @@ function setup() {
     })),
   }
 
-  const reader = new LinksService(
-    direct,
-    search,
-    { now: () => now }
-  )
+  const reader = new LinksService(direct, search)
 
   return {
     direct,
     search,
     reader,
     advance: (milliseconds: number) => {
-      now += milliseconds
+      vi.setSystemTime(Date.now() + milliseconds)
     },
   }
 }
+
+afterEach(() => vi.useRealTimers())
 
 describe('leitura direta com alternativa de busca', () => {
   it('não busca quando o HTML é lido, mesmo que tenha pouco conteúdo', async () => {
@@ -66,11 +64,7 @@ describe('leitura direta com alternativa de busca', () => {
       contentType: 'text/html',
     }))
 
-    const reader = new LinksService(
-      direct,
-      search,
-      { now: () => 0 }
-    )
+    const reader = new LinksService(direct, search)
 
     expect(await reader.read(link)).toMatchObject({
       method: LinkReadMethod.Direct,
@@ -166,13 +160,7 @@ describe('leitura direta com alternativa de busca', () => {
       contentType: '',
     }))
 
-    const reader = new LinksService(
-      new SafeLinkReader(dns, fetcher),
-      search,
-      {
-        now: () => 0,
-      }
-    )
+    const reader = new LinksService(new SafeLinkReader(dns, fetcher), search)
 
     for (const url of ['http://127.0.0.1/', 'http://localhost/', link]) {
       await expect(reader.read(url)).rejects.toThrow()
