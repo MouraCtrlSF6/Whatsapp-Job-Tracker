@@ -14,13 +14,17 @@ Limpar as mensagens intermediárias de cada proposta concluída e retirar a pers
 - [whatsapp-service.ts](../../src/infrastructure/services/whatsapp/whatsapp-service.ts)
 - [message-cleanup.test.ts](../../tests/application/services/message-cleanup.test.ts)
 
+A tarefa 2A.2 já usa Memcached como repositório de propostas por conversa. Até a
+transição de limpeza, seus vínculos continuam no `SqliteMessageCleanupStore` e o
+fluxo permanece global.
+
 ## Implementação
 
 - [ ] Permitir uma sequência ordenada de respostas por entrada. Cada mensagem relacionada a uma proposta identifica exatamente uma proposta. Separar opções de esclarecimento e respostas de pedidos múltiplos antes de fragmentar textos longos.
 - [ ] Capturar no envio as chaves reais dos trechos desde Draft. Verificar JID, origem do bot e associação antes de registrar no agregado. Ignorar chaves ausentes, inválidas ou alheias. Não confiar só em `fromMe` para identificar mensagens automáticas.
 - [ ] Manter as referências nas correções. Ao verificar o sucesso da gravação, separar em memória as chaves necessárias antes de remover o snapshot terminal. Nunca anexar a resposta final à lista de exclusão.
 - [ ] O agente identifica o fluxo. A aplicação coordena o envio e a exclusão via adaptador do WhatsApp, sem conceder ao modelo poder de excluir mensagens arbitrárias. Preservar a espera pelo envio completo e, na etapa 4.4, exigir SERVER_ACK de todos os trechos finais.
-- [ ] Desativar MessageCleanupStore e os adapters SQLite de propostas e limpeza no mesmo corte. Preservar o ledger e o histórico até as respectivas entregas. Remover dependências exclusivas, ajustar DI e testes.
+- [ ] Desativar `MessageCleanupStore` e seu adapter SQLite. Preservar o ledger e o histórico até as respectivas entregas. Remover dependências exclusivas, ajustar DI e testes.
 - [ ] Antes da troca, resolver escritas em Applying ou Uncertain com a versão anterior. Descartar pendências globais sem confirmação e seus vínculos de limpeza. Não migrar códigos antigos nem inferir JIDs.
 
 ## Critérios de aceite

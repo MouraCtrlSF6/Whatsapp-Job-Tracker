@@ -13,14 +13,18 @@ Permitir vários pedidos intercalados com autorização e seleção de proposta 
 - [conversation-handler.ts](../../src/application/handlers/conversation/conversation-handler.ts)
 - [tool-executor.ts](../../src/infrastructure/services/openai/agents/conversation/tools/tool-executor.ts)
 
+A tarefa 2A.2 já passa o JID de destino autorizado aos handlers, aos comandos
+de status e às ferramentas existentes. A validação do participante antecede
+essa propagação no modo grupo. Qualquer autorizado do grupo pode agir sobre as
+propostas desse grupo. O runtime fornece o JID ao executor de ferramentas.
+
 ## Implementação
 
-- [ ] Propagar o JID de destino já autorizado da entrada até os handlers e ferramentas. Em grupo, validar o participante individualmente. Qualquer autorizado do grupo pode agir sobre propostas daquele grupo. Nunca obter o JID de argumentos sugeridos pelo modelo.
 - [ ] Adaptar `iniciar_proposta` para criar ou continuar um Draft pelo ID interno da conversa. Expor consulta das propostas vigentes com dados mínimos para identificação. Em caso de referência ambígua, apresentar uma opção por mensagem e aguardar esclarecimento.
 - [ ] Separar correções de novos pedidos. Para uma única proposta aplicável, aceitar cancelamento ou correção sem código. Se várias Prepared forem plausíveis, solicitar o código. Em Draft ambíguo, esclarecer por contexto. Não escolher automaticamente a mais recente.
 - [ ] Exigir `confirmar CÓDIGO` sempre. Verificar código, validade, escopo, versão, estado anterior da planilha e duplicidade. Persistir Applying com código consumido antes da escrita. Preservar a decisão de negócio no handler, fora do alcance das ferramentas do modelo.
 - [ ] Durante a transição, direcionar a reconciliação e o encerramento existentes à proposta correta. Uma pendência não pode bloquear pedidos independentes. Impedir que uma segunda proposta aplique dados desatualizados à mesma candidatura.
-- [ ] Atualizar também comandos de status, mappers, apresentação, ajuda e testes de arquitetura. Enquanto o agente antigo estiver ativo, impedir que o histórico global de outro JID seja enviado como contexto.
+- [ ] Adequar a apresentação e a ajuda aos novos fluxos de seleção. Atualizar os mappers e testes de arquitetura conforme necessário. Enquanto o agente antigo estiver ativo, impedir que o histórico global de outro JID seja enviado como contexto.
 
 ## Critérios de aceite
 

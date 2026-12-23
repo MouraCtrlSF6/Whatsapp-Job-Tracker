@@ -2,7 +2,7 @@
 
 [Documento de decisões](https://chatgpt.com/space/page_2c453762955081918fa0f14520b03970) · 5 objetivos · 6 entregas · 15 tarefas
 
-O bot passará a usar sessões da OpenAI por conversa, propostas simultâneas e recuperação automática de falhas. Um Memcached compartilhado substituirá o estado local hoje mantido no SQLite. A planilha continua sendo a fonte das candidaturas e o volume do WhatsApp guarda a autenticação.
+O bot passará a usar sessões da OpenAI por conversa, propostas simultâneas e recuperação automática de falhas. O Memcached guarda os rascunhos e propostas por JID desde a tarefa 2A.2. Histórico, ledger e fluxo de limpeza seguem no SQLite até suas etapas de substituição. A planilha continua sendo a fonte das candidaturas e o volume do WhatsApp guarda a autenticação.
 
 ## Ordem de execução
 
@@ -15,7 +15,7 @@ Seguir a lista de cima para baixo. Os arquivos são planos de trabalho. As caixa
 ### 2A — Propostas por conversa e cache
 
 - [ ] [2A.1 · Preparar o Memcached e os índices](./02a-01-cache.md)
-- [ ] [2A.2 · Modelar rascunhos e propostas por conversa](./02a-02-agregado.md)
+- [x] [2A.2 · Modelar rascunhos e propostas por conversa](./02a-02-agregado.md)
 - [ ] [2A.3 · Integrar propostas, comandos e ferramentas](./02a-03-fluxos.md)
 - [ ] [2A.4 · Vincular mensagens à proposta e concluir a transição](./02a-04-limpeza.md)
 
@@ -56,13 +56,13 @@ As etapas 2A e 2B já precisam das regras de indisponibilidade e de repetição 
 
 ## Estado e validade
 
-| Dado                                            | Local                                      | Prazo e comportamento                                                         |
-| ----------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
-| Proposta, alterações e referências de mensagens | Memcached                                  | 15 minutos por estado ativo ou novo código. Remover no encerramento.          |
-| Sessão por JID                                  | ID e data no Memcached, contexto na OpenAI | 30 dias fixos. A cada 15 dias, renovar apenas sessões com pelo menos 15 dias. |
-| ID da mensagem recebida                         | Memcached                                  | 24 horas desde a reserva, inclusive em caso de erro. Sem resposta armazenada. |
-| Contadores de tentativas e resposta em envio    | Memória do processo                        | Reiniciar a contagem ao recuperar proposta ainda disponível.                  |
-| Candidaturas                                    | Google Sheets                              | Preservar IDs e gravar somente os campos alterados com `RAW`.                 |
+| Dado                                            | Local                                      | Prazo e comportamento                                                                |
+| ----------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Proposta, alterações e referências de mensagens | Memcached                                  | 15 minutos desde a criação ou a última mutação do agregado. Remover no encerramento. |
+| Sessão por JID                                  | ID e data no Memcached, contexto na OpenAI | 30 dias fixos. A cada 15 dias, renovar apenas sessões com pelo menos 15 dias.        |
+| ID da mensagem recebida                         | Memcached                                  | 24 horas desde a reserva, inclusive em caso de erro. Sem resposta armazenada.        |
+| Contadores de tentativas e resposta em envio    | Memória do processo                        | Reiniciar a contagem ao recuperar proposta ainda disponível.                         |
+| Candidaturas                                    | Google Sheets                              | Preservar IDs e gravar somente os campos alterados com `RAW`.                        |
 
 O Memcached é volátil. A perda de uma chave pode interromper a continuidade da conversa, a deduplicação ou a recuperação de uma operação. Indisponibilidade e ausência de chave têm tratamentos distintos.
 
@@ -75,4 +75,4 @@ O Memcached é volátil. A perda de uma chave pode interromper a continuidade da
 - [ ] Testar falhas, reinícios e autorização sem enviar mensagens, alterar planilhas reais, expor segredos, executar migrações reais ou ativar recursos AWS. Documentar à parte as verificações de implantação.
 - [ ] Antes de reverter uma versão, parar a instância anterior e verificar se há operações pendentes. Não repetir gravações incertas nem restaurar códigos consumidos.
 
-A implementação e os deploys são atividades separadas deste planejamento. Nenhuma caixa indica trabalho já executado.
+A implementação e a publicação são atividades separadas. A publicação da entrega 2A exige concluir também a integração de comandos e a limpeza por proposta.
