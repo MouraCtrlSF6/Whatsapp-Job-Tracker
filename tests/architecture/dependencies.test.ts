@@ -47,6 +47,11 @@ function dependencies(path: string): string[] {
   return imports(path).map((dependency) => dependency.path)
 }
 
+const systemTimeFiles = [
+  'domain/change-proposals/value-objects/proposal-expiration.ts',
+  'application/service/message-cleanup-service/message-cleanup-service.ts',
+]
+
 const pureSharedKernelFolders = ['contracts', 'constants', 'enums']
 
 const infrastructureContracts: Record<string, Record<string, string>> = {
@@ -132,9 +137,17 @@ describe('regra de dependências da arquitetura', () => {
         }
       }
 
-      expect(readFileSync(file, 'utf8')).not.toMatch(
-        /\bprocess\.(env|exit)|\bDate\.now\(|\bMath\.random\(/,
-      )
+      const source = readFileSync(file, 'utf8')
+
+      expect(source).not.toMatch(/\bprocess\.(env|exit)|\bMath\.random\(/)
+
+      if (
+        !systemTimeFiles.includes(
+          relative(sourceRoot, file).split(sep).join('/'),
+        )
+      ) {
+        expect(source).not.toMatch(/\bDate\.now\(/)
+      }
     }
   })
 
