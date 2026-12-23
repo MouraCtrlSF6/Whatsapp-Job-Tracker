@@ -1,4 +1,5 @@
 import { CacheUnknownResultError } from '../../services/cache/errors/cache-unknown-result-error.js'
+import { CacheEntryNotFoundError } from '../../services/cache/errors/cache-entry-not-found-error.js'
 import type { ICacheEntry } from '../../services/cache/icache-entry.js'
 import type { ICacheService } from '../../services/cache/icache-service.js'
 import {
@@ -10,6 +11,7 @@ import type { ICacheLookup } from './icache-lookup.js'
 import type { ICacheRepositoryOptions } from './icache-repository-options.js'
 
 const MAX_RELATIVE_TTL = 30 * 24 * 60 * 60
+const REMOVED = '__cache_repository_removed__'
 
 class CacheRepository<T> {
   private readonly _keys: CacheKey
@@ -113,33 +115,59 @@ class CacheRepository<T> {
     return matches
   }
 
-  public async add(id: string, value: T): Promise<boolean> {
+  public async add(id: string, value: T, expiresAt?: number): Promise<boolean> {
     const key = this.getRecordKey(id)
     this.validateScope(value)
 
     const lookups = this.getLookupKeys(value)
-    const added = await this._cache.add(key, value, this._ttl)
+    const added = await this._cache.add(key, value, this.getTtl(expiresAt))
 
     if (added) {
-      await this.publishLookups(id, lookups)
+      await this.publishLookups(id, lookups, expiresAt)
     }
 
     return added
   }
 
-  public async save(id: string, value: T, version: string): Promise<void> {
+  public async save(
+    id: string,
+    value: T,
+    version: string,
+    expiresAt?: number,
+  ): Promise<void> {
     const key = this.getRecordKey(id)
     this.validateScope(value)
 
     const lookups = this.getLookupKeys(value)
 
-    await this._cache.save(key, value, version, this._ttl)
-    await this.publishLookups(id, lookups)
+    await this._cache.save(key, value, version, this.getTtl(expiresAt))
+    await this.publishLookups(id, lookups, expiresAt)
   }
 
-  public async remove(id: string): Promise<void> {
+  public async remove(id: string, version?: string): Promise<void> {
+    const key = this.getRecordKey(id)
+
+    if (version !== undefined) {
+      // Replace the matched revision before deletion so newer records cannot be removed by stale writers.
+      await this._cache.save(key, REMOVED, version, this._ttl)
+    }
+
     // Lookups prune references after removing the record, without deleting shared lookup keys.
-    await this._cache.remove(this.getRecordKey(id))
+    await this._cache.remove(key)
+  }
+
+  private getTtl(expiresAt?: number): number {
+    if (expiresAt === undefined) {
+      return this._ttl
+    }
+
+    const ttl = Math.ceil((expiresAt - Date.now()) / 1000)
+
+    if (ttl <= 0) {
+      throw new CacheEntryNotFoundError()
+    }
+
+    return Math.min(ttl, this._ttl)
   }
 
   private getRecordKey(id: string): string {
@@ -154,13 +182,17 @@ class CacheRepository<T> {
     key: string,
     scope: string,
   ): Promise<ICacheEntry<T> | undefined> {
-    const record = await this._cache.get<T>(key)
+    const record = await this._cache.get<T | typeof REMOVED>(key)
 
-    if (record && !this.isScopeValid(record.value, scope)) {
+    if (!record || record.value === REMOVED) {
+      return undefined
+    }
+
+    if (!this.isScopeValid(record.value, scope)) {
       throw new CacheUnknownResultError()
     }
 
-    return record
+    return record as ICacheEntry<T>
   }
 
   private validateScope(value: T): void {
@@ -207,7 +239,11 @@ class CacheRepository<T> {
     )
   }
 
-  private async publishLookups(id: string, lookups: string[]): Promise<void> {
+  private async publishLookups(
+    id: string,
+    lookups: string[],
+    expiresAt?: number,
+  ): Promise<void> {
     if (lookups.length === 0) {
       return
     }
@@ -215,7 +251,7 @@ class CacheRepository<T> {
     const reference: ICacheKeyReference = {
       id: this._keys.hashId(id),
       scope: this._keys.scope,
-      expiresAt: Date.now() + this._ttl * 1000,
+      expiresAt: expiresAt ?? Date.now() + this._ttl * 1000,
     }
 
     try {

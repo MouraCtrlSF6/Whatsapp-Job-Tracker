@@ -346,6 +346,35 @@ describe('CacheRepository', () => {
     expect(await repository.findById('second')).toBeDefined()
   })
 
+  it('claims a version with CAS before deleting, keeping the record invisible if deletion fails', async () => {
+    const cache = new MemoryCache()
+    const repository = createRepository(cache)
+
+    await repository.add('id', PENDING)
+
+    const initial = (await repository.findById('id'))!
+
+    await repository.save('id', DONE, initial.version)
+    await expect(
+      repository.remove('id', initial.version),
+    ).rejects.toBeInstanceOf(CacheConflictError)
+
+    const current = (await repository.findById('id'))!
+
+    expect(current.value).toEqual(DONE)
+    vi.spyOn(cache, 'remove').mockRejectedValueOnce(
+      new CacheUnknownResultError(),
+    )
+    await expect(
+      repository.remove('id', current.version),
+    ).rejects.toBeInstanceOf(CacheUnknownResultError)
+    expect(await repository.findById('id')).toBeUndefined()
+    expect(await repository.findByLookup('by-status', 'done')).toEqual([])
+    await expect(
+      repository.save('id', PENDING, current.version),
+    ).rejects.toBeInstanceOf(CacheConflictError)
+  })
+
   it('reports uncertainty when a written record cannot be published in a lookup', async () => {
     const cache = new MemoryCache()
     const repository = createRepository(cache)
