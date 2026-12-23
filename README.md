@@ -10,15 +10,16 @@ Consultas e mudanças de status também possuem comandos diretos. O modelo pode 
 
 ## 🧰 Tecnologias e organização
 
-| Tecnologia                        | Uso                                                       |
-| --------------------------------- | --------------------------------------------------------- |
-| Node.js >=22.16, TypeScript e tsx | Execução, tipos, build e desenvolvimento                  |
-| Baileys                           | WhatsApp e vinculação por QR code                         |
-| OpenAI Responses API              | Conversa, ferramentas e busca web opcional                |
-| Google Sheets API                 | Candidaturas completas                                    |
-| SQLite nativo                     | Propostas, histórico, deduplicação e limpeza de mensagens |
-| Cheerio, ipaddr.js, Zod e dotenv  | HTML, proteções de rede e configuração                    |
-| Vitest e Prettier                 | Testes e verificações de código                           |
+| Tecnologia                        | Uso                                            |
+| --------------------------------- | ---------------------------------------------- |
+| Node.js >=22.16, TypeScript e tsx | Execução, tipos, build e desenvolvimento       |
+| Baileys                           | WhatsApp e vinculação por QR code              |
+| OpenAI Responses API              | Conversa, ferramentas e busca web opcional     |
+| Google Sheets API                 | Candidaturas completas                         |
+| Memcached                         | Rascunhos e propostas por conversa             |
+| SQLite nativo                     | Histórico, deduplicação e limpeza de mensagens |
+| Cheerio, ipaddr.js, Zod e dotenv  | HTML, proteções de rede e configuração         |
+| Vitest e Prettier                 | Testes e verificações de código                |
 
 `src/domain/` contém agregados e regras; `src/application/`, handlers, DTOs e apresentação; `src/infrastructure/`, integrações e persistência. A entrada em `src/api/main.ts` inicia a classe `Bot`, em `src/api/bot.ts`, responsável pelo ciclo de vida; `src/api/configuration/dependency-injection.ts` monta as instâncias por factories privadas e contratos abstratos. Contratos técnicos compartilhados ficam em `src/shared-kernel/contracts/`; configuração, implementações técnicas e comandos auxiliares permanecem nos demais arquivos de `src/shared-kernel/`. A aplicação importa somente os contratos desse agrupamento. Testes ficam em `tests/` e ferramentas em `tooling/`. Veja [AGENTS.md](AGENTS.md) para contribuir.
 
@@ -32,8 +33,7 @@ os IDs retornados nos envios da aplicação e registrados no SQLite. Consultas
 independentes ficam fora da limpeza. Edições e mudanças de status também são
 acompanhadas. O histórico interno do agente é mantido. A exclusão depende das regras do WhatsApp e pode
 deixar avisos de mensagem apagada; falhas não desfazem a alteração nem geram
-tentativas automáticas. Mensagens sem chaves registradas não são recuperadas para limpeza. Os vínculos
-já persistidos no SQLite são preservados durante a atualização.
+tentativas automáticas. Mensagens sem chaves registradas não são recuperadas para limpeza. O SQLite mantém um fluxo global de limpeza nesta etapa. O vínculo das respostas a cada proposta é parte da [tarefa 2A.4](docs/planos/02a-04-limpeza.md).
 
 Requer Node compatível com [`.node-version`](.node-version), npm, chave OpenAI, conta WhatsApp e uma conta de serviço Google. No PowerShell:
 
@@ -58,10 +58,10 @@ Preencha o `.env` conforme [`.env.example`](.env.example):
 | `DATABASE_PATH`, `WHATSAPP_AUTH_DIR` | Padrões `./data/bot.sqlite` e `./data/whatsapp`                       |
 | `LINK_WEB_SEARCH_ENABLED`            | Busca paga alternativa; padrão `false`                                |
 
-O Compose prepara o Memcached para as próximas etapas. Os padrões locais são
-`MEMCACHED_HOST=localhost`, `MEMCACHED_PORT=11211`, `MEMCACHED_TIMEOUT_MS=3000`
-e `CACHE_ENVIRONMENT=development`. Propostas, histórico, deduplicação e limpeza
-continuam usando SQLite nesta entrega.
+O bot usa o Memcached para preparar, confirmar e reconciliar propostas. O Compose
+inicia o serviço. Ao executar o bot fora do Compose, use uma instância acessível.
+Os padrões locais são `MEMCACHED_HOST=localhost`, `MEMCACHED_PORT=11211`,
+`MEMCACHED_TIMEOUT_MS=3000` e `CACHE_ENVIRONMENT=development`.
 
 ### Preparar a aba de candidaturas
 
@@ -119,7 +119,10 @@ a confirmação da recuperação é a mensagem `WhatsApp conectado`.
 - **`private`:** vincule uma conta separada e converse com ela pelo número autorizado.
 - **`group`:** configure um grupo específico. Com sessão vinculada e bot parado, `npm run whatsapp:groups` lista os IDs. Use `!tracker` antes de cada pedido ou mencione a conta vinculada pelo seletor do WhatsApp.
 
-Todos os autorizados compartilham **planilha, histórico e proposta pendente**; qualquer um pode confirmá-la com o código. No grupo, todos os participantes veem as respostas.
+Todos os autorizados compartilham a **planilha e o histórico** nesta etapa. As
+propostas ficam restritas à conversa em que foram preparadas. No grupo configurado,
+os participantes veem as respostas e os autorizados podem confirmar propostas
+do grupo com o código.
 
 ## 💬 Comandos na conversa
 
@@ -145,7 +148,18 @@ visível. Os comandos `verificar`, `aplicar`, `aprovar` e `rejeitar` procuram pr
 ID externo e, quando não há correspondência, pelo ID interno. O assistente também
 pode selecionar registros pelo ID interno após consultar os dados.
 
-Responder `sim` não confirma. Correções geram novo código. Se uma escrita ficar incerta, use `reconciliar`; se necessário, confira a planilha e envie `cancelar` para obter o código de encerramento. Encerrar não desfaz a operação nem comprova sucesso ou falha.
+Envie `confirmar CÓDIGO` na conversa da proposta. Uma correção atualiza a mesma
+proposta e troca o código. Uma conversa pode ter várias propostas preparadas.
+`cancelar` sem argumentos atua quando há uma única pendência. Se uma escrita ficar
+incerta, use `reconciliar`. Quando houver várias gravações incertas na conversa,
+envie `confirmar CÓDIGO` para verificar uma delas. Consulte a planilha antes de
+usar `encerrar CÓDIGO` para descartar uma pendência cujo resultado continua incerto.
+
+O agregado usa quatro estados ativos, `Draft`, `Prepared`, `Applying` e
+`Uncertain`. O armazenamento admite rascunhos. As ferramentas atuais preparam
+propostas com dados completos, e a continuidade dos rascunhos pelo agente faz parte
+da [tarefa 2A.3](docs/planos/02a-03-fluxos.md). Cada alteração do agregado renova
+o prazo para 15 minutos. O encerramento remove a proposta ativa do cache.
 
 ### Leitura de links
 
@@ -184,9 +198,13 @@ Antes do uso definitivo, execute `npm run check` e valide numa cópia da planilh
 
 ## 🛡️ Dados e operação
 
-- Preserve IDs e referências. Escritas usam `RAW` e atualizam somente células alteradas. Não há transação entre Sheets e SQLite: evite edições manuais durante confirmações; resultados parciais exigem reconciliação.
+- Preserve IDs e referências. Escritas usam `RAW` e atualizam somente células alteradas. O Memcached guarda a intenção de gravação antes da escrita no Sheets. Em caso de resultado incerto, confira a planilha e use a reconciliação manual.
 - Não publique `.env`, JSON de credenciais, QR codes, sessão ou banco. Páginas e células são dados não confiáveis; proteja também os backups e o histórico pessoal no SQLite.
 - Execute uma instância por banco/sessão. Pare com `Ctrl+C`; transfira dados somente com o processo desligado e mantenha armazenamento persistente.
 - Baileys é uma integração não oficial; atualizações exigem validar novamente a conexão.
+
+Antes de atualizar uma instalação que ainda guarda propostas no SQLite, resolva
+`Applying` e `Uncertain` na versão anterior. A nova versão inicia com propostas
+no Memcached e códigos novos. Mantenha o SQLite para histórico, ledger e limpeza.
 
 Para VPS, consulte o [guia de Docker, ECR e Lightsail](deploy/README.md). A imagem contém as ferramentas e os scripts de inicialização. O código é baixado da `master` por SSH e preparado em armazenamento persistente na primeira execução; as atualizações seguintes são manuais. Configuração, chaves, SQLite e sessão WhatsApp permanecem externos à imagem. O digest identifica as ferramentas e o commit registrado identifica a aplicação. O Compose executa uma única cópia do bot, enquanto o serviço nativo fica desabilitado.
