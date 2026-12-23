@@ -48,6 +48,12 @@ O arquivo do bot continua externo, com escape da interpolação do Compose. SQLi
 
 O Compose mantém usuário sem root, root filesystem somente leitura, capabilities removidas, `no-new-privileges`, `init`, reinício `unless-stopped`, encerramento de 120 segundos e logs limitados. Somente `/app`, os dados e o tmpfs `/tmp` recebem escritas. Não há portas publicadas nem socket Docker montado.
 
+O Memcached usa uma rede interna compartilhada com o bot. A comunicação é via TCP, com UDP desativado. O Compose configura `MEMCACHED_HOST=memcached`, `MEMCACHED_PORT=11211`, `MEMCACHED_TIMEOUT_MS=3000` e `CACHE_ENVIRONMENT=production`. O cache é volátil. Reiniciar o Memcached descarta os itens.
+
+Os limites iniciais são 64 MiB para itens e 96 MiB para o container inteiro.
+Antes da implantação, confira se a memória disponível na VPS comporta esse
+consumo com margem para o bot, o sistema e o Docker.
+
 O entrypoint mantém `flock` exclusivo em `/var/lib/tracker/container.lock` durante preparação, atualização e execução. Uma segunda cópia retorna código 75. Processos nativos e o bot local devem estar desligados antes de transferir a mesma sessão ou operar o mesmo grupo. Não remova a trava externa.
 
 ## Validação local
@@ -96,7 +102,7 @@ aws ecr get-login-password --region sa-east-1 --profile tracker-ecr-pull |
   ssh ubuntu@IP_DA_VPS 'sudo /usr/local/sbin/tracker-update-container 987653905830.dkr.ecr.sa-east-1.amazonaws.com/tracker-bot@sha256:DIGEST_APROVADO'
 ```
 
-Acrescente os parâmetros privados de SSH. O script administrativo utiliza os caminhos padrão da VPS: valida repositório e digest, exige os arquivos persistentes e SSH, prepara o diretório do código, baixa a imagem e descarta o token. Em seguida para o serviço Compose, executa `prepare` sem iniciar a aplicação, salva os metadados e inicia o container. A imagem nova reutiliza o código já preparado; atualizar a imagem não busca automaticamente a `master`.
+Acrescente os parâmetros privados de SSH. O script administrativo valida o repositório e o digest, exige os arquivos persistentes e SSH, baixa a imagem do bot e descarta o token do ECR. Se a imagem fixa do Memcached estiver ausente, o script também a baixa. Em seguida para o bot, executa `prepare`, aguarda a verificação de saúde do Memcached e só então salva os metadados e inicia o bot. A imagem nova reutiliza o código já preparado; atualizar a imagem não busca automaticamente a `master`.
 
 Se a preparação falhar, o bot fica parado e os metadados ativos anteriores são mantidos. Inspecione a causa antes de repetir. A primeira adoção desse fluxo cria `/app/current`; imagens antigas com código embutido continuam identificadas pelos metadados anteriores.
 
@@ -114,9 +120,21 @@ Pare o bot, prepare a nova `master` e reinicie somente se a atualização passar
 sudo /usr/local/sbin/tracker-update-code
 ```
 
-`update` instala e compila em um diretório separado, registra o commit e troca o symlink `current` por rename atômico no mesmo armazenamento. A versão anterior é preservada. Repetir o mesmo commit cria uma preparação independente. Falhas de SSH, versão do Node, instalação ou build mantêm o código ativo anterior e não iniciam o bot. Não há migração de dados automática.
+`update` instala e compila em um diretório separado, registra o commit e troca o symlink `current` por rename atômico no mesmo armazenamento. A versão anterior é preservada. Repetir o mesmo commit cria uma preparação independente. Falhas de SSH, versão do Node, instalação ou build mantêm o código ativo anterior e não iniciam o bot. A atualização de código reinicia somente o bot e preserva os itens em memória no Memcached. Não há migração de dados automática.
 
 ## Conferência e recuperação
+
+Use `ps` para verificar a saúde do Memcached. Consulte apenas os contadores de
+expulsões e saturação de conexões para acompanhá-los ao longo do tempo.
+
+```sh
+sudo docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml exec -T memcached \
+  sh -c "printf 'stats\r\nquit\r\n' | nc -w 2 127.0.0.1 11211 | grep -E '^STAT (evictions|listen_disabled_num) '"
+```
+
+Um aumento em `evictions` indica itens expulsos para liberar espaço. Um aumento
+em `listen_disabled_num` indica que o servidor atingiu o limite de conexões. Se a
+sondagem falhar, confira a saúde do serviço no Compose.
 
 ```sh
 sudo docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml ps

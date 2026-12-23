@@ -13,4 +13,4 @@ compose() {
 # Leave the bot stopped on failure; the runtime retains the previous release.
 compose stop tracker
 compose run --rm --no-deps tracker update
-compose up -d --pull never tracker
+compose up -d --pull never --no-deps tracker

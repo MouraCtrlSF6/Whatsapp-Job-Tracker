@@ -22,9 +22,16 @@ services:
       NODE_ENV: production
       DATABASE_PATH: /var/lib/tracker/bot.sqlite
       WHATSAPP_AUTH_DIR: /var/lib/tracker/whatsapp
+      MEMCACHED_HOST: memcached
+      MEMCACHED_PORT: '11211'
+      MEMCACHED_TIMEOUT_MS: '3000'
+      CACHE_ENVIRONMENT: production
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google-service-account.json
       TRACKER_GIT_REPOSITORY: ${TRACKER_GIT_REPOSITORY:-git@github.com:MouraCtrlSF6/Whatsapp-Job-Tracker.git}
       TRACKER_GIT_REF: ${TRACKER_GIT_REF:-master}
+    networks:
+      - default
+      - cache
     volumes:
       - type: bind
         source: ${TRACKER_APP_DIR:-/var/lib/tracker-runtime}
@@ -59,3 +66,29 @@ services:
       options:
         max-size: 10m
         max-file: '3'
+
+  memcached:
+    image: memcached:1.6.47-alpine
+    command: ['memcached', '-m', '64', '-U', '0', '-t', '1']
+    read_only: true
+    restart: unless-stopped
+    mem_limit: 96m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - cache
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          "printf 'version\\r\\nquit\\r\\n' | nc -w 2 127.0.0.1 11211 | grep -q '^VERSION '",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+networks:
+  cache:
+    internal: true

@@ -40,13 +40,15 @@ metadata=$(mktemp /etc/tracker/deploy.env.XXXXXX)
 printf 'TRACKER_IMAGE=%s\nTRACKER_UID=%s\nTRACKER_GID=%s\n' "$image" "$(id -u tracker)" "$(id -g tracker)" > "$metadata"
 chmod 0600 "$metadata"
 docker compose --env-file "$metadata" -f /opt/tracker/compose.yaml config --quiet
+docker compose --env-file "$metadata" -f /opt/tracker/compose.yaml pull --policy missing memcached
 # A prepared checkout survives image changes. On first deployment, clone and
 # compile without starting WhatsApp; retain the old metadata if preparation fails.
 if [ -f /etc/tracker/deploy.env ]; then
   docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml stop tracker
 fi
 docker compose --env-file "$metadata" -f /opt/tracker/compose.yaml run --rm --no-deps tracker prepare
+docker compose --env-file "$metadata" -f /opt/tracker/compose.yaml up -d --pull never --wait --wait-timeout 60 memcached
 mv -- "$metadata" /etc/tracker/deploy.env
 systemctl disable tracker.service
-docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml up -d --pull never --remove-orphans
+docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml up -d --pull never --no-deps tracker
 docker compose --env-file /etc/tracker/deploy.env -f /opt/tracker/compose.yaml ps
