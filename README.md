@@ -58,6 +58,11 @@ Preencha o `.env` conforme [`.env.example`](.env.example):
 | `DATABASE_PATH`, `WHATSAPP_AUTH_DIR` | Padrões `./data/bot.sqlite` e `./data/whatsapp`                       |
 | `LINK_WEB_SEARCH_ENABLED`            | Busca paga alternativa; padrão `false`                                |
 
+O Compose prepara o Memcached para as próximas etapas. Os padrões locais são
+`MEMCACHED_HOST=localhost`, `MEMCACHED_PORT=11211`, `MEMCACHED_TIMEOUT_MS=3000`
+e `CACHE_ENVIRONMENT=development`. Propostas, histórico, deduplicação e limpeza
+continuam usando SQLite nesta entrega.
+
 ### Preparar a aba de candidaturas
 
 O acompanhamento usa uma única raiz `JobApplication`, contendo `Opportunity` como
@@ -160,6 +165,18 @@ A busca recebe a URL sem histórico e exige fonte correspondente ao link origina
 | `npm run check`                           | Tipos, formatação, testes e build                |
 
 Os testes usam portas em memória, SQLite temporário e APIs simuladas. Cobrem regras, autorização, confirmação, expiração, deduplicação, falhas externas, reconciliação e arquitetura. Não há limiar de cobertura nem acesso a planilhas ou mensagens reais nos testes.
+
+Para testar a integração com Memcached, use uma instância isolada, local ou de
+staging, dedicada a dados fictícios e descartáveis. O teste só roda quando
+`MEMCACHED_INTEGRATION_PORT` está definida. `MEMCACHED_HOST` é opcional e usa
+`127.0.0.1` por padrão.
+
+```powershell
+$env:MEMCACHED_INTEGRATION_PORT = '11211'
+$env:MEMCACHED_HOST = '127.0.0.1'
+npm test -- tests/infrastructure/services/cache/memcached-integration.test.ts
+Remove-Item Env:MEMCACHED_INTEGRATION_PORT, Env:MEMCACHED_HOST
+```
 
 A estrutura por camadas e a matriz de comportamentos estão em [tests/README.md](tests/README.md). Os cenários E2E futuros, suas prioridades e os requisitos de ambiente estão em [tests/e2e/README.md](tests/e2e/README.md).
 
